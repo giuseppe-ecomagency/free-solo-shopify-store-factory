@@ -7,7 +7,7 @@
 4. Store di trasferimento Shopify (Partner) per la prima prova di `shopify:push`.
 
 ## Breve termine
-- Verifica degli handle dei font Shopify (`font_picker`) su uno store reale.
+- ~~Verifica font Shopify~~: fatto l’8/12 sulla documentazione ufficiale (20/20 famiglie presenti, formato `nome_n4` confermato); resta la prova su store reale.
 - Confronto visivo anteprima ↔ tema renderizzato da Shopify (screenshot dell'anteprima tema dopo il push).
 - Ridimensionamento immagini lato browser prima dell'upload (limite 4,5 MB).
 - Immagini su storage oggetti invece che nel DB.
