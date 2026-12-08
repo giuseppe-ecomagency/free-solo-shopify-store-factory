@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import { TENANT, audit, repo } from "@/lib/db";
 import { requireOperator } from "@/lib/dash";
 import { createProject, generate, latestSpec, revokePreview, rotatePreview, saveSpecVersion, type Mode } from "@/lib/pipeline";
-import { createBatch, processQueue, regenerate, retryFailed, setBatchStatus, setSetting } from "@/lib/queue/engine";
+import { createBatch, enqueue, processQueue, regenerate, retryFailed, setBatchStatus, setSetting } from "@/lib/queue/engine";
 import { runQa } from "@/lib/qa/engine";
+import { browserAvailable } from "@/lib/runtime";
 import { approveAssets, buildSalesAssets } from "@/lib/sales/engine";
 import { importLeads, profilesFromCsv, profilesFromRadarDb, toSourceInput, type RadarProfile } from "@/lib/radar/adapter";
 import { FONT_LIBRARY } from "@/lib/creative/archetypes";
@@ -136,6 +137,11 @@ export async function previewAction(form: FormData) {
 export async function qaAction(form: FormData) {
   await requireOperator();
   const pid = str(form, "projectId");
+  if (form.get("screenshots") === "on" && !browserAvailable()) {
+    // no browser here (Vercel): the GitHub Actions worker runs the full QA
+    await enqueue("qa", { projectId: pid }, { priority: 3, idempotencyKey: `qa:${pid}:manual:${Date.now()}` });
+    redirect(`/dashboard/projects/${pid}?qaQueued=1#qa`);
+  }
   await runQa(pid, { screenshots: form.get("screenshots") === "on", baseUrl: process.env.QA_BASE_URL || (await appBase()) });
   redirect(`/dashboard/projects/${pid}?qa=${Date.now()}#qa`);
 }

@@ -25,7 +25,7 @@ export interface Repo {
   count(table: string, where?: Row): Promise<number>;
   remove(table: string, where: Row): Promise<number>;
   /** Atomically claim up to n ready jobs (status queued, run_after<=now) and lock them. */
-  claimJobs(n: number, lockSeconds: number, tenant: string): Promise<Row[]>;
+  claimJobs(n: number, lockSeconds: number, tenant: string, types?: string[]): Promise<Row[]>;
   /** Insert job unless idempotency_key exists; returns existing row in that case. */
   enqueueJob(row: Row): Promise<{ row: Row; created: boolean }>;
   sumLedger(tenant: string, day: string): Promise<number>;
@@ -129,7 +129,7 @@ class SqliteRepo implements Repo {
     if (!w.sql) throw new Error("remove senza filtro non ammesso");
     return Number(this.db.prepare(`DELETE FROM ${ident(table)}${w.sql}`).run(...w.vals).changes);
   }
-  async claimJobs(n: number, lockSeconds: number, tenant: string) {
+  async claimJobs(n: number, lockSeconds: number, tenant: string, types?: string[]) {
     const now = nowIso();
     const until = new Date(Date.now() + lockSeconds * 1000).toISOString();
     this.db.exec("BEGIN IMMEDIATE");
@@ -137,8 +137,8 @@ class SqliteRepo implements Repo {
       // recover expired locks
       this.db.prepare("UPDATE jobs SET status='queued', locked_until=NULL WHERE status='running' AND locked_until < ? AND tenant_id=?").run(now, tenant);
       const rows = this.db.prepare(
-        `SELECT j.* FROM jobs j LEFT JOIN batches b ON b.id=j.batch_id WHERE j.tenant_id=? AND j.status='queued' AND j.run_after<=? AND (b.status IS NULL OR b.status='active') ORDER BY j.priority ASC, j.created_at ASC LIMIT ?`,
-      ).all(tenant, now, n);
+        `SELECT j.* FROM jobs j LEFT JOIN batches b ON b.id=j.batch_id WHERE j.tenant_id=? AND j.status='queued' AND j.run_after<=? AND (b.status IS NULL OR b.status='active')${types?.length ? ` AND j.type IN (${types.map(() => "?").join(",")})` : ""} ORDER BY j.priority ASC, j.created_at ASC LIMIT ?`,
+      ).all(tenant, now, ...(types ?? []), n);
       for (const r of rows) this.db.prepare("UPDATE jobs SET status='running', locked_until=?, attempts=attempts+1, updated_at=? WHERE id=?").run(until, now, r.id);
       this.db.exec("COMMIT");
       return rows.map((r: Row) => decode("jobs", { ...r, attempts: Number(r.attempts) + 1, status: "running" })!);
@@ -218,8 +218,8 @@ class SupabaseRepo implements Repo {
     const data = this.ok(await this.filter(this.sb.from(ident(table)).delete(), where).select("*")) as Row[];
     return data?.length ?? 0;
   }
-  async claimJobs(n: number, lockSeconds: number, tenant: string) {
-    return (this.ok(await this.sb.rpc("claim_jobs", { p_tenant: tenant, p_limit: n, p_lock_seconds: lockSeconds })) as Row[]) ?? [];
+  async claimJobs(n: number, lockSeconds: number, tenant: string, types?: string[]) {
+    return (this.ok(await this.sb.rpc("claim_jobs", { p_tenant: tenant, p_limit: n, p_lock_seconds: lockSeconds, p_types: types?.length ? types : null })) as Row[]) ?? [];
   }
   async enqueueJob(row: Row) {
     const res = await this.sb.from("jobs").insert(this.enc(row));
@@ -244,6 +244,7 @@ export function repo(): Repo {
   if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
     g.__fsRepo = new SupabaseRepo(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   } else {
+    if (process.env.VERCEL) throw new Error("Su Vercel servono SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY (il filesystem è in sola lettura)");
     g.__fsRepo = new SqliteRepo(process.env.FACTORY_DB_PATH || path.join(process.cwd(), ".data", "factory.db"));
   }
   return g.__fsRepo;

@@ -176,6 +176,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
 
       <section className="card" id="qa">
         <h2>Controllo qualità</h2>
+        {sp.qaQueued ? <p className="text-green-800 mb-3">QA completo messo in coda: screenshot e controlli browser li esegue il worker (GitHub Actions). Il risultato comparirà qui.</p> : null}
         <form action={qaAction} className="flex gap-3 items-center mb-3">
           <input type="hidden" name="projectId" value={id} />
           <label className="flex gap-2"><input type="checkbox" name="screenshots" defaultChecked /> Screenshot desktop/mobile e controlli nel browser</label>

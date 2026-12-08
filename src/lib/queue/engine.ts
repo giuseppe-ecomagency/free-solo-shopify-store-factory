@@ -5,6 +5,7 @@
  * selective regeneration. The worker is a function called by /api/worker (Vercel schedule / GitHub
  * Actions cron) or by `npm run worker` locally.
  */
+import { browserAvailable } from "../runtime";
 import { createHash } from "node:crypto";
 import { TENANT, audit, id, nowIso, repo, type Repo } from "../db";
 import { createProject, generate, type Mode } from "../pipeline";
@@ -194,7 +195,7 @@ export async function processQueue(opts: { maxJobs?: number; concurrency?: numbe
   let processed = 0;
   while (processed < maxJobs) {
     const remainingToday = cap - (await generationsToday(r));
-    const jobs = await r.claimJobs(Math.min(concurrency, maxJobs - processed), 300, TENANT());
+    const jobs = await r.claimJobs(Math.min(concurrency, maxJobs - processed), 300, TENANT(), browserAvailable() ? undefined : ["generate", "sales"]);
     if (!jobs.length) break;
     out.claimed += jobs.length;
     await Promise.all(

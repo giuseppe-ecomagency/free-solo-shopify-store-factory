@@ -181,3 +181,41 @@ describe("uploaded images", () => {
     expect(Math.max(meta.width!, meta.height!)).toBeLessThanOrEqual(2000);
   });
 });
+
+describe("serverless runtime (Vercel)", () => {
+  it("without a browser the queue leaves QA jobs to the browser worker", async () => {
+    process.env.QA_BROWSER = "off";
+    try {
+      await createBatch("vercel", [withPolicy(foodInput)]);
+      await processQueue({ maxJobs: 10 });
+      const jobs = await repo().list("jobs", { where: {} });
+      expect(jobs.find((j) => j.type === "generate")?.status).toBe("done");
+      expect(jobs.find((j) => j.type === "qa")?.status).toBe("queued");
+      expect(jobs.some((j) => j.type === "sales")).toBe(false);
+    } finally {
+      delete process.env.QA_BROWSER;
+    }
+    // a worker with a browser picks the QA job up
+    process.env.QA_SCREENSHOTS = "0";
+    try {
+      await processQueue({ maxJobs: 10 });
+      const jobs = await repo().list("jobs", { where: {} });
+      expect(jobs.find((j) => j.type === "qa")?.status).toBe("done");
+    } finally {
+      delete process.env.QA_SCREENSHOTS;
+    }
+  });
+
+  it("QA with screenshots requested but no browser reports it honestly", async () => {
+    process.env.QA_BROWSER = "off";
+    try {
+      const pid = await createProject(withPolicy(beautyInput) as never);
+      await generate(pid, "express");
+      const rep = await runQa(pid, { screenshots: true, baseUrl: "http://127.0.0.1:1" });
+      expect(rep.browser).toBe("skipped");
+      expect(rep.issues.some((i) => i.check === "browser")).toBe(true);
+    } finally {
+      delete process.env.QA_BROWSER;
+    }
+  });
+});

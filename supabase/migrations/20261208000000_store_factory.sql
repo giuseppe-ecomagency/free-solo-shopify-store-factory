@@ -73,7 +73,7 @@ drop policy if exists own_membership on factory_members;
 create policy own_membership on factory_members for select to authenticated using (user_id = auth.uid());
 
 -- Atomic job claim (FOR UPDATE SKIP LOCKED), respects paused batches and expired locks.
-create or replace function claim_jobs(p_tenant text, p_limit int, p_lock_seconds int)
+create or replace function claim_jobs(p_tenant text, p_limit int, p_lock_seconds int, p_types text[] default null)
 returns setof jobs language plpgsql security definer set search_path = public as $$
 begin
   update jobs set status = 'queued', locked_until = null
@@ -83,6 +83,7 @@ begin
     select j.id from jobs j left join batches b on b.id = j.batch_id
      where j.tenant_id = p_tenant and j.status = 'queued' and j.run_after <= now()
        and (b.status is null or b.status = 'active')
+       and (p_types is null or j.type = any(p_types))
      order by j.priority asc, j.created_at asc
      limit p_limit
      for update of j skip locked)
@@ -91,4 +92,4 @@ begin
    where id in (select id from picked)
   returning *;
 end $$;
-revoke all on function claim_jobs(text, int, int) from public, anon, authenticated;
+revoke all on function claim_jobs(text, int, int, text[]) from public, anon, authenticated;

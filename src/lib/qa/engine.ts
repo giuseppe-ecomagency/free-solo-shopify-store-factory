@@ -4,6 +4,7 @@
  * errors, accessibility basics, performance). Produces a configurable quality score; previews below
  * threshold or with blocking issues are blocked (no sales assets) or regenerated.
  */
+import { browserAvailable } from "../runtime";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -219,7 +220,10 @@ export async function runQa(projectId: string, opts: { screenshots?: boolean; ba
   const { issues, checks } = staticChecks(spec);
   const report: QaReport = { projectId, specVersion: spec.version, score: 0, passed: false, threshold, issues, checks, screenshots: [], metrics: {}, browser: "skipped" };
   const baseUrl = opts.baseUrl ?? process.env.QA_BASE_URL;
-  if (opts.screenshots && baseUrl) {
+  if (opts.screenshots && !browserAvailable()) {
+    report.browserNote = "Browser non disponibile in questo ambiente: screenshot e controlli browser li esegue il worker";
+    issues.push({ check: "browser", severity: "minor", message: report.browserNote });
+  } else if (opts.screenshots && baseUrl) {
     const preview = await r.get("previews", { project_id: projectId, revoked: 0 });
     if (preview) {
       try {
