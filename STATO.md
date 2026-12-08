@@ -1,12 +1,15 @@
 # Stato del progetto — 8 dicembre 2026
 
+Repository: https://github.com/giuseppe-ecomagency/free-solo-shopify-store-factory (privato).
+Font Shopify: 20/20 famiglie verificate sulla documentazione ufficiale.
+
 Legenda: **Implementato** (codice presente) · **Testato** (test automatici superati) · **Deployato** · **Funzionante con dati reali** · **Simulato** · **Bloccato da credenziali/autorizzazioni** · **Non ancora implementato**.
 
 | Area | Implementato | Testato | Deployato | Dati reali | Note |
 |---|---|---|---|---|---|
 | Input manuale (nome, testi, colori, prodotti, social) | ✅ | ✅ unit + E2E | ❌ | ❌ | dati di prova inventati |
 | Input sito web (HTML, JSON-LD, CSS, font, products.json Shopify) | ✅ | ✅ su fixture offline | ❌ | ❌ **non provato su un sito reale**: la rete del container blocca i siti esterni |
-| Caricamento screenshot/immagini con dichiarazione diritti | ✅ | ✅ unit (analisi colori) | ❌ | ❌ | |
+| Caricamento immagini con dichiarazione diritti (ridotte nel browser e sul server) | ✅ | ✅ unit + E2E (PNG > 4,5 MB) | ❌ | ❌ | bug corretto: la generazione con immagini caricate falliva |
 | Instagram / Facebook / TikTok / Google Business Profile | solo fallback manuale | — | — | — | lettura automatica **non implementata** di proposito: servono API ufficiali e permessi |
 | Import Client Radar (CSV export e radar.db sola lettura) | ✅ | ✅ CSV; radar.db non testato su file reale | ❌ | ❌ | |
 | Brand DNA versionato con provenienza (verificato/dedotto/proposto) | ✅ | ✅ | ❌ | ❌ | |
@@ -25,7 +28,8 @@ Legenda: **Implementato** (codice presente) · **Testato** (test automatici supe
 | AI Provider Router con budget | ✅ | ✅ (budget 0 → nessuna chiamata) | ❌ | ❌ | **nessun fornitore AI provato davvero**: mancano chiavi e budget |
 | Dashboard (11 sezioni) e login | ✅ | ✅ E2E | ❌ | — | |
 | Supabase (schema, RLS, claim_jobs) | ✅ migrazione SQL | ❌ non eseguita | ❌ | — | **bloccato**: serve progetto Supabase |
-| CI e worker pianificato (GitHub Actions) | ✅ file presenti | ❌ non eseguiti | ❌ | — | **bloccato**: repository GitHub non ancora creato/pushato |
+| CI (GitHub Actions) | ✅ | ✅ eseguita su GitHub: verde (test, Theme Check, build, E2E) | — | — | |
+| Worker pianificato (GitHub Actions) | ✅ | ❌ | ❌ | — | disattivato finché non ci sono Supabase e `WORKER_ENABLED=true` |
 | Deploy cloud | ❌ | — | ❌ | — | decisione hosting da prendere (vedi COSTS.md) |
 | Invio messaggi | non previsto | — | — | — | per scelta: l'invio resta al Client Radar/Outreach con il suo Compliance Engine |
 

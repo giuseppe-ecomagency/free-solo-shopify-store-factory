@@ -3,7 +3,7 @@
 Ambiente: container Linux, Node 22.23, Next.js 16.5.1 (build di produzione), Chromium preinstallato. Rete esterna non disponibile.
 Tutti i dati sono **inventati** (marcati "prova").
 
-## Unit e integrazione — `npm test` → **42/42 superati**
+## Unit e integrazione — `npm test` → **43/43 superati**
 - Estrazione da HTML di prova (JSON-LD, font, colori, social), rilevamento prompt injection, parsing `products.json`.
 - Brand DNA: provenienza, nessun prezzo/recensione inventati; contrasto WCAG; 5 settori manuali; classificatore.
 - Anteprima: creazione, risoluzione, revoca; modalità avanzata senza budget → nessuna spesa.
@@ -15,7 +15,8 @@ Tutti i dati sono **inventati** (marcati "prova").
 - Client Radar: parsing export, punteggio con motivazioni, import idempotente, CSV di consegna con neutralizzazione formule.
 - Produzione Shopify: rifiuto senza approvazione, conferme mancanti, dominio non valido, store diverso, versione superata; comando sempre `--unpublished`.
 
-## End-to-end — `npm run e2e` → **18/18 superati** (≈1 min)
+## End-to-end — `npm run e2e` → **19/19 superati** (≈1 min)
+- Upload di un'immagine PNG > 4,5 MB: ridotta nel browser (≤ 1600 px) e usata nell'anteprima.
 - Login (password errata/giusta), protezione dashboard e API, token worker.
 - Generazione dalla dashboard di 5 brand (fashion, beauty, gioielli, food, arredamento).
 - Per ognuno, desktop 1440×900 e mobile 390×844: HTTP 200, `X-Robots-Tag: noindex`, banner demo, un solo H1, nessun overflow orizzontale, collezione → prodotto → carrello (checkout disabilitato), ricerca.
@@ -35,7 +36,10 @@ Tutti i dati sono **inventati** (marcati "prova").
 | QA con 6 screenshot | ~7 s |
 | Batch di 2 brand (generazione + QA + vendite) | 6,5–7,5 s |
 
+## CI su GitHub Actions
+Eseguita a ogni push: typecheck, test, Theme Check, build, E2E. Prima esecuzione verde l'8/12/2026.
+
 ## Non testato
-- Siti web reali, Supabase, fornitori AI, upload su Shopify, workflow GitHub Actions, deploy cloud. Vedi STATO.md.
+- Siti web reali, Supabase, fornitori AI, upload su Shopify, worker pianificato, deploy cloud. Vedi STATO.md.
 
 Screenshot di esempio: `docs/screenshots/`.
