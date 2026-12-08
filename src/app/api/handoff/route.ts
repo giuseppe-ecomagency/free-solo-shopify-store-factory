@@ -1,0 +1,16 @@
+import { TENANT, repo } from "@/lib/db";
+import { handoffCsv } from "@/lib/radar/adapter";
+import type { SalesAssets } from "@/lib/sales/engine";
+
+export async function GET() {
+  const r = repo();
+  const assets = await r.list("sales_assets", { where: { tenant_id: TENANT(), status: "approvato" }, order: "created_at desc", limit: 1000 });
+  const rows = [];
+  for (const a of assets) {
+    const d = a.data as SalesAssets;
+    const p = await r.get("projects", { id: a.project_id });
+    const input = (p?.data as { input?: { url?: string; manual?: { city?: string } } })?.input;
+    rows.push({ name: String(p?.name ?? ""), website: input?.url, city: input?.manual?.city, observation: d.observations.map((o) => o.text).join("; ").slice(0, 900) || "Concept e-commerce preparato", previewUrl: d.previewUrl, message: d.message.body });
+  }
+  return new Response(handoffCsv(rows), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="radar-handoff.csv"' } });
+}

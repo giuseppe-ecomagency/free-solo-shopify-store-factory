@@ -1,0 +1,257 @@
+/**
+ * Visual Quality Engine. Static checks on the StoreSpec + Shopify export, and browser checks with
+ * Playwright on the live preview (desktop + mobile screenshots, overflow, broken images, console
+ * errors, accessibility basics, performance). Produces a configurable quality score; previews below
+ * threshold or with blocking issues are blocked (no sales assets) or regenerated.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { StoreSpec } from "../schema/store";
+import { contrast } from "../brand/color";
+import { compileTheme } from "../shopify/compile";
+import { detectInjection } from "../security/sanitize";
+import { TENANT, audit, id, nowIso, repo } from "../db";
+import { latestSpec } from "../pipeline";
+import { getSetting } from "../queue/engine";
+
+export interface Issue {
+  check: string;
+  severity: "blocker" | "major" | "minor";
+  message: string;
+  where?: string;
+}
+
+export interface QaReport {
+  projectId: string;
+  specVersion: number;
+  score: number;
+  passed: boolean;
+  threshold: number;
+  issues: Issue[];
+  checks: Record<string, { ok: boolean; detail?: string }>;
+  screenshots: { name: string; assetId: string; viewport: string }[];
+  metrics: Record<string, number>;
+  autoRegenerate?: boolean;
+  suggestedArchetype?: string;
+  browser: "ok" | "skipped" | "error";
+  browserNote?: string;
+}
+
+const WEIGHT = { blocker: 25, major: 8, minor: 2 };
+
+export function staticChecks(spec: StoreSpec): { issues: Issue[]; checks: QaReport["checks"] } {
+  const issues: Issue[] = [];
+  const checks: QaReport["checks"] = {};
+  const c = spec.tokens.colors;
+  const pairs: [string, string, string, number][] = [
+    ["testo/sfondo", c.text, c.background, 4.5],
+    ["testo secondario/sfondo", c.mutedText, c.background, 4.5],
+    ["testo su primario", c.onPrimary, c.primary, 4.5],
+    ["primario/sfondo (UI)", c.primary, c.background, 3],
+    ["testo/superficie", c.text, c.surface, 4.5],
+  ];
+  for (const [name, fg, bg, min] of pairs) {
+    const r = contrast(fg, bg);
+    if (r < min) issues.push({ check: "contrast", severity: min >= 4.5 ? "blocker" : "major", message: `Contrasto ${name} ${r.toFixed(2)}:1 < ${min}:1` });
+  }
+  checks.contrast = { ok: !issues.some((i) => i.check === "contrast") };
+
+  // internal links
+  const handles = { collections: new Set(spec.collections.map((x) => x.handle)), products: new Set(spec.products.map((p) => p.handle)), pages: new Set(spec.pages.filter((p) => p.handle).map((p) => p.handle!)) };
+  const hrefs: string[] = [];
+  for (const n of [...spec.navigation.main, ...spec.navigation.footer]) hrefs.push(n.href, ...(n.children ?? []).map((x) => x.href));
+  for (const p of spec.pages) for (const s of p.sections) {
+    for (const k of ["cta_link"]) if (typeof s.settings[k] === "string") hrefs.push(s.settings[k] as string);
+    if (typeof s.settings.collection === "string" && s.settings.collection !== "__related__") hrefs.push(`/collections/${s.settings.collection}`);
+    for (const b of s.blocks) if (typeof b.settings.collection === "string") hrefs.push(`/collections/${b.settings.collection}`);
+    for (const b of s.blocks) if (typeof b.settings.products === "string") for (const h of (b.settings.products as string).split(",").filter(Boolean)) hrefs.push(`/products/${h}`);
+  }
+  for (const h of hrefs) {
+    const m = h.match(/^\/(collections|products|pages)\/([^/?#]+)/);
+    if (m && !(handles[m[1] as keyof typeof handles] as Set<string>).has(m[2])) issues.push({ check: "links", severity: "blocker", message: `Link interno rotto: ${h}` });
+    else if (!m && !["/", "/search", "/cart", "/collections"].includes(h) && !h.startsWith("/#") && !h.startsWith("http")) issues.push({ check: "links", severity: "minor", message: `Link non verificabile: ${h}` });
+  }
+  checks.links = { ok: !issues.some((i) => i.check === "links" && i.severity === "blocker"), detail: `${hrefs.length} link controllati` };
+
+  // images
+  let missing = 0;
+  for (const p of spec.products) if (!p.images.length || p.images.some((i) => !i.url)) missing++;
+  if (missing) issues.push({ check: "images", severity: "major", message: `${missing} prodotti senza immagine` });
+  const placeholderOnly = spec.products.every((p) => p.images.every((i) => i.license === "placeholder"));
+  if (placeholderOnly) issues.push({ check: "images", severity: "minor", message: "Solo immagini segnaposto: caricare foto autorizzate per un concept più convincente." });
+  const unlicensed = spec.products.flatMap((p) => p.images).filter((i) => !["placeholder", "operator-uploaded", "brand-owned-pending", "licensed"].includes(i.license));
+  if (unlicensed.length) issues.push({ check: "licenses", severity: "blocker", message: "Immagini senza licenza registrata" });
+  checks.images = { ok: missing === 0 };
+  checks.licenses = { ok: unlicensed.length === 0 };
+
+  // accuracy: no invented commercial data
+  for (const p of spec.products) {
+    if (p.isDemo && p.variants.some((v) => v.price !== null)) issues.push({ check: "accuracy", severity: "blocker", message: `Prezzo inventato su prodotto illustrativo: ${p.title}` });
+    if (!p.isDemo && p.prov.kind === "proposed") issues.push({ check: "accuracy", severity: "blocker", message: `Prodotto non documentato senza marcatura demo: ${p.title}` });
+  }
+  for (const s of spec.pages.flatMap((p) => p.sections).filter((s) => s.type === "testimonials" && !s.disabled)) {
+    for (const b of s.blocks) if (!b.settings.source_url) issues.push({ check: "accuracy", severity: "blocker", message: "Recensione senza fonte" });
+  }
+  checks.accuracy = { ok: !issues.some((i) => i.check === "accuracy") };
+
+  // copy quality
+  const home = spec.pages.find((p) => p.template === "index")!;
+  const hero = home.sections.find((s) => s.type === "hero");
+  const texts = home.sections.flatMap((s) => [s.settings.heading, s.settings.subheading, s.settings.text]).filter((x): x is string => typeof x === "string");
+  if (!hero) issues.push({ check: "copy", severity: "major", message: "Hero mancante" });
+  else {
+    const h = String(hero.settings.heading);
+    if (h.length < 4 || h.length > 90) issues.push({ check: "copy", severity: "major", message: `Headline di lunghezza anomala (${h.length})` });
+  }
+  for (const t of texts) {
+    if (/\{[a-z]+\}|undefined|null|lorem ipsum/i.test(t)) issues.push({ check: "copy", severity: "blocker", message: `Testo con segnaposto non risolto: "${t.slice(0, 60)}"` });
+    if (detectInjection(t)) issues.push({ check: "copy", severity: "blocker", message: "Testo con istruzioni sospette (prompt injection)" });
+  }
+  if (spec.brand.name === "Brand") issues.push({ check: "copy", severity: "major", message: "Nome del brand non identificato" });
+  checks.copy = { ok: !issues.some((i) => i.check === "copy" && i.severity !== "minor") };
+
+  // demo disclaimer
+  if (!spec.disclaimers[0]?.match(/concept|demo|dimostrativ/i)) issues.push({ check: "disclaimer", severity: "blocker", message: "Avviso di concept dimostrativo mancante" });
+  checks.disclaimer = { ok: !issues.some((i) => i.check === "disclaimer") };
+
+  // Shopify export coherence (structural parity)
+  try {
+    const files = compileTheme(spec);
+    const t = JSON.parse(files["templates/index.json"]);
+    const themeOrder = t.order.filter((x: string) => !t.sections[x].disabled).map((x: string) => t.sections[x].type).join(",");
+    const previewOrder = home.sections.filter((s) => !s.disabled && s.type !== "announcement-bar").map((s) => s.type).join(",");
+    if (themeOrder !== previewOrder) issues.push({ check: "shopify-parity", severity: "major", message: "Sequenza sezioni diversa tra anteprima e tema" });
+    checks["shopify-parity"] = { ok: themeOrder === previewOrder, detail: `${Object.keys(files).length} file tema` };
+  } catch (e) {
+    issues.push({ check: "shopify-parity", severity: "blocker", message: `Compilazione tema fallita: ${(e as Error).message}` });
+    checks["shopify-parity"] = { ok: false };
+  }
+  return { issues, checks };
+}
+
+export function scoreOf(issues: Issue[]) {
+  return Math.max(0, 100 - issues.reduce((a, i) => a + WEIGHT[i.severity], 0));
+}
+
+/* ------------------------------------------------------------ browser checks */
+
+export async function launchBrowser() {
+  const { chromium } = await import("playwright");
+  try {
+    return await chromium.launch();
+  } catch {
+    return await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/opt/pw-browsers/chromium", args: ["--no-sandbox"] });
+  }
+}
+
+export async function screenshotPreview(baseUrl: string, token: string, pages: { name: string; path: string }[], viewports = [{ name: "desktop", width: 1440, height: 900 }, { name: "mobile", width: 390, height: 844 }]) {
+  const browser = await launchBrowser();
+  const shots: { name: string; viewport: string; png: Buffer; metrics: Record<string, number>; issues: Issue[] }[] = [];
+  try {
+    for (const vp of viewports) {
+      const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1, isMobile: vp.name === "mobile", hasTouch: vp.name === "mobile" });
+      const page = await ctx.newPage();
+      const consoleErrors: string[] = [];
+      page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 200)));
+      for (const pg of pages) {
+        const issues: Issue[] = [];
+        const t0 = Date.now();
+        const res = await page.goto(`${baseUrl}/p/${token}${pg.path}`, { waitUntil: "networkidle", timeout: 45_000 });
+        const loadMs = Date.now() - t0;
+        if (!res || res.status() >= 400) issues.push({ check: "http", severity: "blocker", message: `HTTP ${res?.status()} su ${pg.path}`, where: vp.name });
+        const robots = res?.headers()["x-robots-tag"] ?? "";
+        if (!/noindex/.test(robots)) issues.push({ check: "noindex", severity: "blocker", message: "Header X-Robots-Tag noindex mancante", where: pg.path });
+        const m = await page.evaluate(() => {
+          const doc = document.documentElement;
+          const imgs = Array.from(document.images);
+          const broken = imgs.filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.src.slice(0, 80));
+          const noAlt = imgs.filter((i) => !i.hasAttribute("alt")).length;
+          const unnamedButtons = Array.from(document.querySelectorAll("button, a")).filter((b) => !(b.textContent || "").trim() && !b.getAttribute("aria-label") && !b.querySelector("img[alt]:not([alt=''])")).length;
+          const overflowEls = Array.from(document.querySelectorAll("body *")).filter((e) => {
+            const r = e.getBoundingClientRect();
+            return r.width > 0 && r.right > window.innerWidth + 2 && getComputedStyle(e).position !== "fixed" && !e.closest(".fs-gallery--carousel, .fs-table-wrap, .fs-nav__sub");
+          }).length;
+          const smallTargets = Array.from(document.querySelectorAll("a, button")).filter((e) => {
+            const r = e.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && (r.height < 24 || r.width < 24) && getComputedStyle(e).display !== "inline";
+          }).length;
+          return {
+            scrollWidth: doc.scrollWidth, innerWidth: window.innerWidth, broken, noAlt, unnamedButtons, overflowEls, smallTargets,
+            domNodes: document.getElementsByTagName("*").length,
+            lang: doc.lang || document.querySelector("[lang]")?.getAttribute("lang") || "",
+            banner: !!document.querySelector("[data-testid=demo-banner]"),
+            h1: document.querySelectorAll("h1").length,
+          };
+        });
+        if (m.scrollWidth > m.innerWidth + 2) issues.push({ check: "overflow", severity: "major", message: `Scroll orizzontale (${m.scrollWidth}px > ${m.innerWidth}px)`, where: `${vp.name} ${pg.path}` });
+        if (m.overflowEls > 0) issues.push({ check: "overflow", severity: "minor", message: `${m.overflowEls} elementi oltre il bordo`, where: `${vp.name} ${pg.path}` });
+        if (m.broken.length) issues.push({ check: "images", severity: "major", message: `Immagini non caricate: ${m.broken.join(", ")}`, where: `${vp.name} ${pg.path}` });
+        if (m.noAlt) issues.push({ check: "a11y", severity: "minor", message: `${m.noAlt} immagini senza alt`, where: pg.path });
+        if (m.unnamedButtons) issues.push({ check: "a11y", severity: "minor", message: `${m.unnamedButtons} link/pulsanti senza nome accessibile`, where: pg.path });
+        if (!m.lang) issues.push({ check: "a11y", severity: "minor", message: "Lingua del documento non dichiarata" });
+        if (m.h1 !== 1) issues.push({ check: "a11y", severity: "minor", message: `${m.h1} titoli H1 (atteso 1)`, where: pg.path });
+        if (!m.banner) issues.push({ check: "disclaimer", severity: "blocker", message: "Banner concept dimostrativo non visibile", where: pg.path });
+        if (loadMs > 6000) issues.push({ check: "performance", severity: "minor", message: `Caricamento lento ${loadMs} ms`, where: `${vp.name} ${pg.path}` });
+        if (m.domNodes > 3000) issues.push({ check: "performance", severity: "minor", message: `DOM pesante (${m.domNodes} nodi)` });
+        const png = await page.screenshot({ fullPage: pg.name === "home", type: "jpeg", quality: 72 } as Parameters<typeof page.screenshot>[0]);
+        shots.push({ name: pg.name, viewport: vp.name, png: png as Buffer, metrics: { loadMs, domNodes: m.domNodes, smallTargets: m.smallTargets }, issues });
+      }
+      if (consoleErrors.length) shots[shots.length - 1].issues.push({ check: "console", severity: "minor", message: `${consoleErrors.length} errori console: ${consoleErrors[0]}`, where: vp.name });
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+  return shots;
+}
+
+export async function runQa(projectId: string, opts: { screenshots?: boolean; baseUrl?: string } = {}): Promise<QaReport> {
+  const r = repo();
+  const spec = await latestSpec(projectId);
+  if (!spec) throw new Error("Spec non trovata");
+  const threshold = await getSetting("qa_threshold", 80);
+  const { issues, checks } = staticChecks(spec);
+  const report: QaReport = { projectId, specVersion: spec.version, score: 0, passed: false, threshold, issues, checks, screenshots: [], metrics: {}, browser: "skipped" };
+  const baseUrl = opts.baseUrl ?? process.env.QA_BASE_URL;
+  if (opts.screenshots && baseUrl) {
+    const preview = await r.get("previews", { project_id: projectId, revoked: 0 });
+    if (preview) {
+      try {
+        const prod = spec.products.find((p) => !p.isDemo) ?? spec.products[0];
+        const coll = spec.collections.find((c) => c.kind === "category" && c.handle !== "all") ?? spec.collections[0];
+        const shots = await screenshotPreview(baseUrl, preview.token as string, [{ name: "home", path: "" }, { name: "collection", path: `/collections/${coll.handle}` }, { name: "product", path: `/products/${prod.handle}` }]);
+        for (const s of shots) {
+          const aid = id();
+          await r.insert("assets", { id: aid, tenant_id: TENANT(), project_id: projectId, kind: `screenshot-${s.viewport}-${s.name}`, mime: "image/jpeg", b64: s.png.toString("base64"), license: "operator-uploaded", name: `${s.viewport}-${s.name}.jpg`, created_at: nowIso() });
+          report.screenshots.push({ name: s.name, assetId: aid, viewport: s.viewport });
+          issues.push(...s.issues);
+          for (const [k, v] of Object.entries(s.metrics)) report.metrics[`${s.viewport}.${s.name}.${k}`] = v;
+        }
+        report.browser = "ok";
+        checks.responsive = { ok: !issues.some((i) => i.check === "overflow" && i.severity !== "minor") };
+        checks.a11y = { ok: !issues.some((i) => i.check === "a11y" && i.severity !== "minor") };
+        checks.performance = { ok: !issues.some((i) => i.check === "performance") };
+      } catch (e) {
+        report.browser = "error";
+        report.browserNote = (e as Error).message.slice(0, 300);
+        issues.push({ check: "browser", severity: "major", message: `Controlli browser non eseguiti: ${report.browserNote}` });
+      }
+    }
+  } else if (opts.screenshots) {
+    report.browserNote = "QA_BASE_URL non configurato: screenshot e controlli browser saltati";
+    issues.push({ check: "browser", severity: "minor", message: report.browserNote });
+  }
+  report.score = scoreOf(issues);
+  report.passed = report.score >= threshold && !issues.some((i) => i.severity === "blocker");
+  report.autoRegenerate = !report.passed && issues.some((i) => i.check === "contrast");
+  if (report.autoRegenerate) report.suggestedArchetype = "modern-minimal";
+  await r.insert("qa_reports", { id: id(), tenant_id: TENANT(), project_id: projectId, spec_version: spec.version, score: report.score, passed: report.passed ? 1 : 0, data: report, created_at: nowIso() });
+  await r.update("projects", { id: projectId }, { quality_score: report.score, status: report.passed ? "qa-passed" : "qa-blocked", updated_at: nowIso() });
+  await audit("qa.run", projectId, { score: report.score, passed: report.passed });
+  return report;
+}
+
+export function tmpDir(prefix: string) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}

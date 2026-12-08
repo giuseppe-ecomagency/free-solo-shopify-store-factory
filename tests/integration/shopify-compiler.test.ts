@@ -19,7 +19,7 @@ function specFor(name: string) {
     const input: SourceInput = { kind: "website", url: "https://atelier-nebbia.example.test/", assetPolicy: "placeholders-only", extraLocales: ["en"] };
     return composeStore(buildBrandDNA({ input, signals }), input, signals, { projectId: "fashion" });
   }
-  const input = ({ beauty: beautyInput, jewelry: jewelryInput, food: foodInput, furniture: furnitureInput } as Record<string, SourceInput>)[name];
+  const input = ({ beauty: beautyInput, jewelry: jewelryInput, food: foodInput, furniture: furnitureInput } as unknown as Record<string, SourceInput>)[name];
   const full = { ...input, assetPolicy: "placeholders-only" as const };
   return composeStore(buildBrandDNA({ input: full }), full, undefined, { projectId: name });
 }
