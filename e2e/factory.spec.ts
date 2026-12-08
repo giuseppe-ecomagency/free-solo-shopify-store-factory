@@ -209,6 +209,32 @@ test("batch: dedup + worker processes the queue", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Pelletteria Demo Uno" })).toBeVisible();
 });
 
+test("large image upload is resized in the browser and used in the preview", async ({ page, request }) => {
+  const sharp = (await import("sharp")).default;
+  const big = await sharp({ create: { width: 3200, height: 2400, channels: 3, background: { r: 120, g: 40, b: 60 } } }).png({ compressionLevel: 0 }).toBuffer();
+  fs.writeFileSync("artifacts/big-test.png", big);
+  expect(big.length).toBeGreaterThan(4_500_000);
+  await login(page);
+  await page.goto("/dashboard/new");
+  await page.getByLabel("Nome del brand").fill("Maglificio Immagine (prova)");
+  await page.getByLabel("Settore (facoltativo, altrimenti rilevato)").selectOption("fashion");
+  await page.locator('input[name="images"]').setInputFiles("artifacts/big-test.png");
+  await expect(page.getByText(/1 immagini, \d+\.\d MB/)).toBeVisible();
+  await page.locator('select[name="imageKind"]').selectOption("lifestyle");
+  await page.locator('input[name="rights"]').check();
+  await page.locator('select[name="assetPolicy"]').selectOption("brand-owned-demo");
+  await page.getByRole("button", { name: "Genera anteprima" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/projects\//);
+  const preview = (await page.locator("section code").first().textContent())!.trim();
+  const html = await (await request.get(preview)).text();
+  const m = html.match(/\/api\/assets\/([0-9a-f-]{36})/);
+  expect(m, "uploaded image used in preview").toBeTruthy();
+  const img = await request.get(m![0]);
+  expect(img.status()).toBe(200);
+  const meta = await sharp(await img.body()).metadata();
+  expect(Math.max(meta.width!, meta.height!)).toBeLessThanOrEqual(1600);
+});
+
 test("revoked link stops working", async ({ page, request }) => {
   await login(page);
   await page.goto(created.jewelry.projectUrl);

@@ -1,6 +1,7 @@
 import { INDUSTRIES } from "@/lib/industry/registry";
 import { ARCHETYPES } from "@/lib/creative/archetypes";
 import { createAndGenerate } from "../actions";
+import { ImageInput } from "@/components/dash/image-input";
 
 export default function NewStore() {
   return (
@@ -26,7 +27,7 @@ export default function NewStore() {
           </label>
         </div>
         <fieldset className="grid md:grid-cols-3 gap-4 border-t pt-4">
-          <label className="grid gap-1">Immagini (PNG/JPG/WebP, max 4 MB in totale)<input name="images" type="file" accept="image/png,image/jpeg,image/webp" multiple /></label>
+          <label className="grid gap-1">Immagini (PNG/JPG/WebP, ridotte automaticamente; max 4 MB in totale)<ImageInput name="images" /></label>
           <label className="grid gap-1">Tipo di immagini
             <select name="imageKind"><option value="screenshot">Screenshot (profilo/sito)</option><option value="logo">Logo</option><option value="product">Prodotti</option><option value="lifestyle">Lifestyle</option><option value="catalog">Catalogo</option></select>
           </label>

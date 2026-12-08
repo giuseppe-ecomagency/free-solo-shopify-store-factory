@@ -35,6 +35,9 @@ function guessNameFromTitle(title?: string): string | undefined {
   return ends.sort((a, b) => a.length - b.length)[0].slice(0, 120);
 }
 
+/** Stored uploads are served by /api/assets/<id>; inline data URLs only for unstored inputs (tests). */
+const uploadUrl = (u: { id: string; dataUrl: string }) => (/^[0-9a-f-]{36}$/.test(u.id) ? `/api/assets/${u.id}` : u.dataUrl);
+
 export function buildBrandDNA(ctx: DnaContext): BrandDNA {
   const { input, signals } = ctx;
   const m = input.manual ?? {};
@@ -92,7 +95,7 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
   // ---------- logo
   let logo: ImageAsset | undefined;
   const upLogo = input.images?.find((i) => i.kind === "logo");
-  if (upLogo) logo = { id: upLogo.id, url: upLogo.dataUrl, alt: `${name.value} logo`, license: upLogo.rightsDeclared ? "operator-uploaded" : "brand-owned-pending", role: "logo", prov: P("verified", "upload", 0.95, upLogo.name) };
+  if (upLogo) logo = { id: upLogo.id, url: uploadUrl(upLogo), alt: `${name.value} logo`, license: upLogo.rightsDeclared ? "operator-uploaded" : "brand-owned-pending", role: "logo", prov: P("verified", "upload", 0.95, upLogo.name) };
   else if (signals?.logoCandidates.length && input.assetPolicy === "brand-owned-demo") {
     const best = signals.logoCandidates.find((l) => /logo/i.test(l.evidence)) ?? signals.logoCandidates[0];
     logo = { id: "logo-src", url: best.url, alt: `${name.value} logo`, license: "brand-owned-pending", role: "logo", prov: P("verified", src, 0.7, best.evidence) };
@@ -102,7 +105,7 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
   const images: ImageAsset[] = [];
   for (const up of input.images ?? []) {
     if (up.kind === "logo" || up.kind === "screenshot") continue;
-    images.push({ id: up.id, url: up.dataUrl, alt: cleanText(up.name, 200), license: up.rightsDeclared ? "operator-uploaded" : "brand-owned-pending", role: up.kind === "product" ? "product" : "lifestyle", prov: P("verified", "upload", 0.9, up.name) });
+    images.push({ id: up.id, url: uploadUrl(up), alt: cleanText(up.name, 200), license: up.rightsDeclared ? "operator-uploaded" : "brand-owned-pending", role: up.kind === "product" ? "product" : "lifestyle", prov: P("verified", "upload", 0.9, up.name) });
   }
   if (input.assetPolicy === "brand-owned-demo" && signals) {
     const pool = [signals.ogImage ? { url: signals.ogImage, alt: "og:image" } : undefined, ...signals.images.filter((i) => !/icon|sprite|pixel|badge|payment|flag/i.test(i.url))].filter(Boolean) as { url: string; alt: string }[];

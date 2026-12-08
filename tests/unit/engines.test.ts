@@ -165,3 +165,19 @@ describe("Shopify production gate", () => {
     await expect(pushThemeToTransferStore(pid, { store: "cliente-prova.myshopify.com", dryRun: true })).rejects.toThrow(/riapprovare/);
   });
 });
+
+describe("uploaded images", () => {
+  it("generates with a large upload: stored resized, referenced by asset URL", async () => {
+    const sharp = (await import("sharp")).default;
+    const png = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: { r: 200, g: 120, b: 90 } } }).png().toBuffer();
+    const pid = await createProject({ kind: "manual", manual: { name: "Brand Immagine (prova)", industryHint: "fashion" }, assetPolicy: "brand-owned-demo", images: [{ id: "x", name: "foto.png", kind: "lifestyle", rightsDeclared: true, dataUrl: `data:image/png;base64,${png.toString("base64")}` }] });
+    await generate(pid);
+    const spec = (await latestSpec(pid))!;
+    const json = JSON.stringify(spec);
+    expect(json).toMatch(/\/api\/assets\/[0-9a-f-]{36}/);
+    expect(json).not.toContain("data:image/png;base64,iVBOR");
+    const asset = (await repo().list("assets", { where: { project_id: pid } }))[0];
+    const meta = await sharp(Buffer.from(String(asset.b64), "base64")).metadata();
+    expect(Math.max(meta.width!, meta.height!)).toBeLessThanOrEqual(2000);
+  });
+});

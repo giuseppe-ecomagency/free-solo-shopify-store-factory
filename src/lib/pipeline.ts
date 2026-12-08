@@ -62,7 +62,20 @@ export async function createProject(raw: unknown, opts: { mode?: Mode; leadRef?:
     const m = im.dataUrl.match(/^data:(image\/[a-z+]+);base64,/);
     if (!m) throw new Error("Immagine non valida");
     const aid = id();
-    await r.insert("assets", { id: aid, tenant_id: TENANT(), project_id: pid, kind: im.kind, mime: m[1], b64: im.dataUrl.slice(m[0].length), license: im.rightsDeclared ? "operator-uploaded" : "brand-owned-pending", name: im.name, created_at: nowIso() });
+    // server-side safety net: normalise to max 2000 px (the dashboard already resizes in the browser)
+    let mime = m[1], b64 = im.dataUrl.slice(m[0].length);
+    try {
+      const sharp = (await import("sharp")).default;
+      const src = Buffer.from(b64, "base64");
+      const meta = await sharp(src).metadata();
+      if (Math.max(meta.width ?? 0, meta.height ?? 0) > 2000 || src.length > 1_500_000) {
+        b64 = (await sharp(src).rotate().resize({ width: 2000, height: 2000, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer()).toString("base64");
+        mime = "image/jpeg";
+      }
+    } catch {
+      throw new Error(`Immagine non leggibile: ${im.name}`);
+    }
+    await r.insert("assets", { id: aid, tenant_id: TENANT(), project_id: pid, kind: im.kind, mime, b64, license: im.rightsDeclared ? "operator-uploaded" : "brand-owned-pending", name: im.name, created_at: nowIso() });
     images.push({ ...im, id: aid });
   }
   await r.insert("projects", {
