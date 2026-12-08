@@ -8,7 +8,8 @@ import type { Fact } from "@/lib/schema/store";
 import type { QaReport } from "@/lib/qa/engine";
 import type { SalesAssets } from "@/lib/sales/engine";
 import { fmtDate, s } from "@/lib/dash";
-import { previewAction, qaAction, regenerateProject, salesAction, saveEdits } from "../../actions";
+import { previewAction, productionApprovalAction, qaAction, regenerateProject, salesAction, saveEdits } from "../../actions";
+import { REQUIRED_CHECKS, type ProductionApproval } from "@/lib/shopify/deploy";
 
 const KIND: Record<string, string> = { verified: "verificato", inferred: "dedotto", proposed: "proposto" };
 function Kind({ k }: { k: string }) {
@@ -54,7 +55,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     r.list("qa_reports", { where: { project_id: id, tenant_id: t }, order: "created_at desc", limit: 1 }),
     r.list("sales_assets", { where: { project_id: id, tenant_id: t }, order: "created_at desc", limit: 1 }),
   ]);
-  const pdata = project.data as { warnings?: string[]; timings?: Record<string, number>; error?: string };
+  const pdata = project.data as { warnings?: string[]; timings?: Record<string, number>; error?: string; productionApproval?: ProductionApproval };
   const qa = qaRows[0]?.data as QaReport | undefined;
   const sales = salesRows[0]?.data as SalesAssets | undefined;
   const home = spec?.pages.find((p) => p.template === "index");
@@ -205,6 +206,19 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           <a className="btn btn-ghost" href={`/api/projects/${id}/export?type=csv`}>CSV prodotti</a>
           <a className="btn btn-ghost" href={`/api/projects/${id}/export?type=csv&demo=1`}>CSV con prodotti demo</a>
         </div>
+      </section>
+
+      <section className="card" id="production">
+        <h2>Produzione Shopify (approvazione umana)</h2>
+        <p className="muted mb-3">Il tema viene caricato come tema <strong>non pubblicato</strong> nello store di trasferimento del cliente, solo dopo questa approvazione e solo dall’operatore con Shopify CLI autenticata (<code>npm run shopify:push -- --project {id} --store nome.myshopify.com</code>). Nessuna pubblicazione, prodotto, ordine o pagamento viene creato automaticamente.</p>
+        {pdata.productionApproval ? <p className="text-green-800 mb-3">Approvato v{pdata.productionApproval.specVersion} per {pdata.productionApproval.store} il {fmtDate(pdata.productionApproval.at)}{spec && pdata.productionApproval.specVersion !== spec.version ? " — attenzione: esiste una versione più recente, riapprovare" : ""}.</p> : null}
+        <form action={productionApprovalAction} className="grid gap-2 max-w-2xl">
+          <input type="hidden" name="projectId" value={id} />
+          <label className="grid gap-1">Store di trasferimento<input name="store" placeholder="nome-cliente.myshopify.com" required pattern="[a-z0-9][a-z0-9-]{1,60}\.myshopify\.com" /></label>
+          {REQUIRED_CHECKS.map((c) => <label key={c} className="flex gap-2"><input type="checkbox" name="checks" value={c} required /> {c}</label>)}
+          <label className="grid gap-1">Nota<input name="note" required minLength={5} /></label>
+          <div><button className="btn">Approva v{spec?.version} per la produzione</button></div>
+        </form>
       </section>
 
       <section className="card" id="sales">

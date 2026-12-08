@@ -1,0 +1,33 @@
+# Queue worker in the cloud (generation, QA with real browser, sales assets).
+# Disabled until the repository variable WORKER_ENABLED is "true" and the secrets below are set.
+name: Worker
+on:
+  schedule:
+    - cron: "*/30 7-20 * * 1-6"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: worker
+  cancel-in-progress: false
+jobs:
+  work:
+    if: vars.WORKER_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run worker
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+          QA_BASE_URL: ${{ vars.APP_BASE_URL }}
+          AI_DAILY_BUDGET_EUR: ${{ vars.AI_DAILY_BUDGET_EUR || '0' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

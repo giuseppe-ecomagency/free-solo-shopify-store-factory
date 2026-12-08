@@ -12,7 +12,8 @@
     "theme-check": "tsx scripts/theme-check.ts",
     "worker": "tsx scripts/worker.ts",
     "worker:loop": "tsx scripts/worker.ts --loop",
-    "e2e": "playwright test --trace off"
+    "e2e": "playwright test --trace off",
+    "shopify:push": "tsx scripts/shopify-push.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

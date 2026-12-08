@@ -279,3 +279,15 @@ export async function settingsAction(form: FormData) {
   }
   redirect("/dashboard/settings?saved=1");
 }
+
+/* ------------------------------------------------------------ Shopify production (human approval) */
+
+export async function productionApprovalAction(form: FormData) {
+  const user = await requireOperator();
+  const { recordProductionApproval } = await import("@/lib/shopify/deploy");
+  const pid = str(form, "projectId");
+  const spec = await latestSpec(pid);
+  if (!spec) throw new Error("Progetto non generato");
+  await recordProductionApproval(pid, { store: str(form, "store").toLowerCase(), specVersion: spec.version, note: str(form, "note"), checks: form.getAll("checks").map(String), by: user });
+  redirect(`/dashboard/projects/${pid}?approved=${Date.now()}#production`);
+}

@@ -21,5 +21,6 @@ async function main() {
   const offenses = await check(dir);
   for (const o of offenses) console.log(`${["ERROR", "WARN", "INFO"][o.severity] ?? o.severity} ${o.check} ${o.uri.replace(/.*fs-theme-[^/]+\//, "")}: ${o.message}`);
   console.log(`dir=${dir} offenses=${offenses.length} errors=${offenses.filter((o) => o.severity === 0).length}`);
+  if (offenses.length) process.exitCode = 1;
 }
-main();
+main().catch((e) => { console.error(e); process.exit(1); });

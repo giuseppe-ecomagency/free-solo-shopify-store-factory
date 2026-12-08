@@ -146,3 +146,22 @@ describe("Client Radar adapter", () => {
     expect(row).toContain("\"Nessun e-commerce; solo Instagram\"");
   });
 });
+
+describe("Shopify production gate", () => {
+  it("refuses push without approval, wrong store or outdated version", async () => {
+    const { pushThemeToTransferStore, recordProductionApproval, REQUIRED_CHECKS } = await import("@/lib/shopify/deploy");
+    const { saveSpecVersion } = await import("@/lib/pipeline");
+    const pid = await createProject(withPolicy(foodInput));
+    await generate(pid);
+    await expect(pushThemeToTransferStore(pid, { store: "cliente-prova.myshopify.com", dryRun: true })).rejects.toThrow(/approvazione/);
+    await expect(recordProductionApproval(pid, { store: "cliente-prova.myshopify.com", specVersion: 1, note: "ok firmato", checks: [], by: "t" })).rejects.toThrow(/Conferme mancanti/);
+    await expect(recordProductionApproval(pid, { store: "evil.example.com", specVersion: 1, note: "ok firmato", checks: REQUIRED_CHECKS, by: "t" })).rejects.toThrow(/Dominio/);
+    await recordProductionApproval(pid, { store: "cliente-prova.myshopify.com", specVersion: 1, note: "ok firmato", checks: REQUIRED_CHECKS, by: "t" });
+    await expect(pushThemeToTransferStore(pid, { store: "altro.myshopify.com", dryRun: true })).rejects.toThrow(/approvato/);
+    const dry = await pushThemeToTransferStore(pid, { store: "cliente-prova.myshopify.com", dryRun: true });
+    expect(dry.command).toContain("--unpublished");
+    expect(dry.command).not.toContain("--publish");
+    await saveSpecVersion(pid, (await latestSpec(pid))!, "modifica");
+    await expect(pushThemeToTransferStore(pid, { store: "cliente-prova.myshopify.com", dryRun: true })).rejects.toThrow(/riapprovare/);
+  });
+});

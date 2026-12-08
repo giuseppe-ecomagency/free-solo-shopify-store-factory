@@ -1,36 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Free Solo – Shopify Store Factory
 
-## Getting Started
+Genera **anteprime e-commerce personalizzate e navigabili** (singole o in serie) per acquisire clienti, e le
+trasforma in **temi Shopify Online Store 2.0** riutilizzabili per lo store definitivo.
 
-First, run the development server:
+- Anteprima: home, catalogo, collezioni, prodotto, menu, ricerca e carrello dimostrativi; desktop e mobile.
+- Link privato, non indovinabile (192 bit), revocabile, non indicizzabile, con banner "concept dimostrativo non ufficiale".
+- Nessun checkout, pagamento o ordine. Immagini solo segnaposto dichiarati o caricate con diritti dichiarati.
+- Nessun dato commerciale inventato: prezzi, recensioni, disponibilità e servizi compaiono solo se documentati; il resto è marcato come esempio.
+- Esportazione: tema Shopify (Liquid, template JSON, impostazioni, traduzioni), CSV prodotti, piano di configurazione, ZIP.
+
+Stato reale delle funzioni: **[STATO.md](STATO.md)**. Architettura: [ARCHITECTURE.md](ARCHITECTURE.md).
+Costi e limiti: [COSTS.md](COSTS.md). Test: [TEST_REPORT.md](TEST_REPORT.md). Integrazioni: [INTEGRATIONS.md](INTEGRATIONS.md). Prossimi passi: [ROADMAP.md](ROADMAP.md).
+
+## Avvio locale
+
+```bash
+npm install
+```
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Apri http://localhost:3000 → dashboard (in sviluppo senza `ADMIN_PASSWORD` l'accesso è aperto e segnalato).
+Database: SQLite in `.data/factory.db`, creato automaticamente.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Comandi
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Comando | Cosa fa |
+|---|---|
+| `npm test` | test unitari e di integrazione (offline, dati inventati) |
+| `npm run typecheck` | controllo dei tipi TypeScript |
+| `npm run theme-check` | compila un tema di prova e lo valida con Shopify Theme Check |
+| `npm run build` / `npm start` | build e avvio di produzione |
+| `npm run e2e` | test nel browser (Playwright): richiede `npm run build` prima |
+| `npm run worker` / `npm run worker:loop` | esegue la coda di produzione in serie |
+| `npm run shopify:push -- --project <id> --store <nome>.myshopify.com` | carica il tema approvato come tema **non pubblicato** (richiede approvazione e Shopify CLI) |
 
-## Learn More
+## Flusso di lavoro
 
-To learn more about Next.js, take a look at the following resources:
+1. **Lead e CRM**: importa l'export CSV del Client Radar (o `radar.db` in sola lettura) → punteggio euristico configurabile.
+2. **Genera store** (singolo) o **Produzione in serie** (batch, coda, deduplica).
+3. **Progetto**: Brand DNA con fonte di ogni dato, editor (colori, font, sezioni, testi) senza rigenerare, link condivisibile.
+4. **Controllo qualità**: punteggio, screenshot desktop/mobile, blocco sotto soglia.
+5. **Materiali di vendita**: osservazioni verificabili, messaggio in bozza (mittente, fonte, opposizione), proposta dal tuo listino, mockup. Approvazione con nota; **nessun invio automatico**. CSV di consegna nel formato di importazione del Client Radar.
+6. **Produzione Shopify**: approvazione umana per versione e store → push del tema non pubblicato nello store di trasferimento.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Configurazione: copia `.env.example` in `.env.local`. Tutti i brand nei test sono **inventati**.

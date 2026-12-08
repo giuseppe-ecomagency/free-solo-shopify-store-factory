@@ -3,7 +3,7 @@
  * Modes: express (deterministic, no AI) / advanced (+AI copy refinement within budget, all pages).
  * Shopify Production is a separate, human-approved step (see shopify/deploy.ts).
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { SourceInput, type RawSignals } from "./input/types";
 import { detectSourceKind } from "./input/types";
 import { emptySignals } from "./input/types";
@@ -18,6 +18,21 @@ import { BlockedUrlError } from "./security/ssrf";
 import { getIndustry } from "./industry/registry";
 
 export type Mode = "express" | "advanced";
+
+/** Website extraction cache (24 h by default, EXTRACT_CACHE_HOURS): avoids re-fetching a site on regeneration. */
+async function cachedExtract(url: string): Promise<RawSignals> {
+  const hours = Number(process.env.EXTRACT_CACHE_HOURS ?? 24);
+  const key = `cache:extract:${createHash("sha256").update(url).digest("hex").slice(0, 32)}`;
+  const r = repo();
+  if (hours > 0) {
+    const hit = await r.get("settings", { tenant_id: TENANT(), key });
+    const v = hit?.value as { at?: number; signals?: RawSignals } | undefined;
+    if (v?.at && v.signals && Date.now() - v.at < hours * 3600_000) return { ...v.signals, warnings: [...v.signals.warnings, `Dati del sito letti il ${new Date(v.at).toLocaleString("it-IT")} (cache).`] };
+  }
+  const signals = await extractWebsite(url);
+  if (hours > 0) await r.upsert("settings", { tenant_id: TENANT(), key, value: { at: Date.now(), signals } }, ["tenant_id", "key"]);
+  return signals;
+}
 
 export function newToken() {
   return randomBytes(24).toString("base64url"); // 192 bit, unguessable
@@ -93,7 +108,7 @@ export async function generate(projectId: string, mode: Mode = "express", overri
     let signals: RawSignals | undefined;
     if (input.kind === "website" && input.url) {
       try {
-        signals = await extractWebsite(input.url);
+        signals = await cachedExtract(input.url);
       } catch (e) {
         signals = emptySignals();
         signals.sourceUrl = input.url;
