@@ -171,7 +171,7 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
   for (const type of industry.homeSections) {
     switch (type) {
       case "announcement-bar":
-        home.push(S("announcement-bar", { text: decision.copy.announcement }));
+        home.push(S("announcement-bar", { text: decision.copy.announcement, proposed: true })); // service claim not verified: marked in preview
         break;
       case "hero":
         home.push(S("hero", { heading: decision.copy.headline, subheading: decision.copy.sub, cta_label: L(decision.copy.ctaKey), cta_link: `/collections/${featured.handle}`, image: heroImg.url, image_alt: heroImg.alt, image_license: heroImg.license, layout: decision.archetype.heroLayout, overlay: decision.archetype.heroLayout === "full-bleed" ? 35 : 0 }));
@@ -187,9 +187,15 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
       case "collection-list":
         home.push(S("collection-list", { heading: L("nav.collections") }, catCollections.slice(0, 3).map((c, i) => B("collection", { collection: c.handle, title: c.title, image: c.image?.url ?? null }, i))));
         break;
-      case "image-with-text":
-        home.push(S("image-with-text", { heading: decision.copy.story.heading, text: decision.copy.story.text, image: (dna.images[1] ?? ph(`${dna.name.value}-iwt`, decision.copy.story.heading, "lifestyle")).url, cta_label: L("nav.about"), cta_link: "/pages/about", image_position: "left" }));
+      case "image-with-text": {
+        // with an editorial story on the same page, highlight a collection instead of repeating the story
+        const withStory = industry.homeSections.includes("editorial-story");
+        const col = withStory ? (catCollections[1] ?? catCollections[0] ?? featured) : undefined;
+        home.push(S("image-with-text", col
+          ? { heading: col.title, text: decision.copy.sub, image: (col.image ?? ph(`${dna.name.value}-iwt`, col.title, "lifestyle")).url, cta_label: L("ui.viewAll"), cta_link: `/collections/${col.handle}`, image_position: "right" }
+          : { heading: decision.copy.story.heading, text: decision.copy.story.text, image: (dna.images[1] ?? ph(`${dna.name.value}-iwt`, decision.copy.story.heading, "lifestyle")).url, cta_label: L("nav.about"), cta_link: "/pages/about", image_position: "left" }));
         break;
+      }
       case "editorial-story":
         home.push(S("editorial-story", { eyebrow: decision.copy.story.eyebrow, heading: decision.copy.story.heading, text: decision.copy.story.text, image: (dna.images[2] ?? ph(`${dna.name.value}-story`, decision.copy.story.eyebrow, "editorial")).url }));
         break;
@@ -200,7 +206,7 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
         if (looks[0]) home.push(S("shop-the-look", { heading: L("ui.shopTheLook"), image: ph(`${dna.name.value}-stl`, L("ui.shopTheLook"), "editorial").url, products: looks[0].map((id) => products.find((p) => p.id === id)!.handle).join(",") }));
         break;
       case "usp-bar":
-        home.push(S("usp-bar", {}, industry.usps.map((u, i) => B("usp", { text: L(u) }, i))));
+        home.push(S("usp-bar", { proposed: true }, industry.usps.map((u, i) => B("usp", { text: L(u) }, i))));
         break;
       case "testimonials":
         // only verified reviews; disabled otherwise (never invented)
@@ -231,7 +237,7 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
     { template: "search", title: L("ui.search"), sections: [S("main-search", {})] },
     { template: "cart", title: L("ui.cart"), sections: [S("main-cart", {})] },
     { template: "list-collections", title: L("nav.collections"), sections: [S("collection-list", { heading: L("nav.collections") }, catCollections.map((c, i) => B("collection", { collection: c.handle, title: c.title, image: c.image?.url ?? null }, i)))] },
-    { template: "page", handle: "about", title: L("nav.about"), sections: [S("editorial-story", { eyebrow: decision.copy.story.eyebrow, heading: decision.copy.story.heading, text: decision.copy.story.text, image: ph(`${dna.name.value}-about`, L("nav.about"), "editorial").url }), S("usp-bar", {}, industry.usps.map((u, i) => B("usp", { text: L(u) }, i)))] },
+    { template: "page", handle: "about", title: L("nav.about"), sections: [S("editorial-story", { eyebrow: decision.copy.story.eyebrow, heading: decision.copy.story.heading, text: decision.copy.story.text, image: ph(`${dna.name.value}-about`, L("nav.about"), "editorial").url }), S("usp-bar", { proposed: true }, industry.usps.map((u, i) => B("usp", { text: L(u) }, i)))] },
   ];
   if (industry.features.sizeGuide) {
     pages.push({ template: "page", handle: "size-guide", title: L("ui.sizeGuide"), sections: [S("size-guide", { heading: `${L("ui.sizeGuide")} — ${sizeSys.label}`, table: JSON.stringify(sizeSys.table), note: locale === "it" ? "Tabella indicativa standard: da sostituire con le misure ufficiali del brand." : "Standard indicative chart: replace with the brand's official measurements." })] });

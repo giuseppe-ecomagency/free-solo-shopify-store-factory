@@ -36,6 +36,7 @@ export const BUTTON_CSS: Record<DesignTokens["buttonStyle"], string> = {
 };
 
 export const BASE_CSS = `
+.fs-proposed{opacity:.7;font-size:.85em;font-style:italic}.fs-usp__note{text-align:center;margin:6px 0 0}
 *,*::before,*::after{box-sizing:border-box}
 .fs-root{background:var(--fs-bg);color:var(--fs-text);font-family:var(--fs-font-body);font-size:var(--fs-base);line-height:1.6;margin:0;-webkit-font-smoothing:antialiased;min-height:100vh;overflow-x:hidden}
 .fs-root img{max-width:100%;display:block}

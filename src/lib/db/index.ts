@@ -62,7 +62,7 @@ class SqliteRepo implements Repo {
   db: any;
   constructor(file: string) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { DatabaseSync } = require("node:sqlite");
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite"); // not bundled by Turbopack
     if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
     this.db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");

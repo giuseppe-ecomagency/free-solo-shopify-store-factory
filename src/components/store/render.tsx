@@ -62,7 +62,7 @@ export function SectionView({ ctx, s, product }: { ctx: Ctx; s: Section; product
   const H = ({ children }: { children: ReactNode }) => <h2 className="fs-h2">{children}</h2>;
   switch (s.type) {
     case "announcement-bar":
-      return st.text ? <div className="fs-announcement" data-section={s.type}>{str(st.text)}</div> : null;
+      return st.text ? <div className="fs-announcement" data-section={s.type}>{str(st.text)}{st.proposed ? <span className="fs-proposed"> · {L(ctx, "ui.example")}</span> : null}</div> : null;
     case "hero": {
       const layout = str(st.layout) || "split";
       const media = (
@@ -166,7 +166,7 @@ export function SectionView({ ctx, s, product }: { ctx: Ctx; s: Section; product
       );
     }
     case "usp-bar":
-      return <section className="fs-usp" data-section={s.type}><div className="fs-container"><ul className="fs-usp__list">{s.blocks.map((b) => <li key={b.id}>{str(b.settings.text)}</li>)}</ul></div></section>;
+      return <section className="fs-usp" data-section={s.type}><div className="fs-container"><ul className="fs-usp__list">{s.blocks.map((b) => <li key={b.id}>{str(b.settings.text)}</li>)}</ul>{st.proposed ? <p className="fs-proposed fs-usp__note">{L(ctx, "ui.example")}</p> : null}</div></section>;
     case "testimonials":
       if (!s.blocks.length) return null;
       return (

@@ -194,6 +194,11 @@ export async function screenshotPreview(baseUrl: string, token: string, pages: {
         if (!m.banner) issues.push({ check: "disclaimer", severity: "blocker", message: "Banner concept dimostrativo non visibile", where: pg.path });
         if (loadMs > 6000) issues.push({ check: "performance", severity: "minor", message: `Caricamento lento ${loadMs} ms`, where: `${vp.name} ${pg.path}` });
         if (m.domNodes > 3000) issues.push({ check: "performance", severity: "minor", message: `DOM pesante (${m.domNodes} nodi)` });
+        // trigger lazy-loaded images before a full-page capture
+        await page.evaluate(async () => {
+          for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); }
+          window.scrollTo(0, 0);
+        });
         const png = await page.screenshot({ fullPage: pg.name === "home", type: "jpeg", quality: 72 } as Parameters<typeof page.screenshot>[0]);
         shots.push({ name: pg.name, viewport: vp.name, png: png as Buffer, metrics: { loadMs, domNodes: m.domNodes, smallTargets: m.smallTargets }, issues });
       }

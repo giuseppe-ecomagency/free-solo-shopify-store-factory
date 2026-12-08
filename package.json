@@ -6,7 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p .",
+    "theme-check": "tsx scripts/theme-check.ts",
+    "worker": "tsx scripts/worker.ts",
+    "worker:loop": "tsx scripts/worker.ts --loop",
+    "e2e": "playwright test --trace off"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -27,12 +27,14 @@ export function placeholderSvg(opts: { seed: string; label: string; w: number; h
     shapes.push(`<path d="M0 ${h * 0.7} Q ${w * 0.35} ${h * 0.45} ${w * 0.6} ${h * 0.65} T ${w} ${h * 0.55} V ${h} H 0 Z" fill="${mix(c1, c2, 0.6)}" opacity="0.7"/>`);
     shapes.push(`<circle cx="${w * 0.72}" cy="${h * 0.3}" r="${Math.min(w, h) * 0.14}" fill="${mix(c2, "#ffffff", 0.4)}" opacity="0.8"/>`);
   }
-  const fs = Math.max(12, Math.round(Math.min(w, h) / 16));
+  const text = label.slice(0, 40);
+  // fit the label inside 84% of the width (approx. 0.56em per glyph for Helvetica/Arial)
+  const fs = Math.max(10, Math.min(Math.round(Math.min(w, h) / 16), Math.floor((w * 0.84) / (Math.max(1, text.length) * 0.56))));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${escapeHtml(label)} (immagine segnaposto)">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
 <rect width="100%" height="100%" fill="url(#g)"/>${shapes.join("")}
-<text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" font-family="Helvetica, Arial, sans-serif" font-size="${fs}" fill="${ink}" opacity="0.85">${escapeHtml(label.slice(0, 40))}</text>
-<g transform="translate(${w - 12} ${h - 12})"><rect x="-150" y="-26" width="150" height="26" rx="4" fill="#000" opacity="0.45"/><text x="-75" y="-9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#fff">${escapeHtml(opts.badge ?? "IMMAGINE SEGNAPOSTO")}</text></g>
+<text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" font-family="Helvetica, Arial, sans-serif" font-size="${fs}" fill="${ink}" opacity="0.85">${escapeHtml(text)}</text>
+<g transform="translate(${w / 2} ${h - 12})"><rect x="-75" y="-26" width="150" height="26" rx="4" fill="#000" opacity="0.45"/><text x="0" y="-9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#fff">${escapeHtml(opts.badge ?? "IMMAGINE SEGNAPOSTO")}</text></g>
 </svg>`;
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 }

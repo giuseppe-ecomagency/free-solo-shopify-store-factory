@@ -45,7 +45,10 @@ export function availableProviders(): ProviderDef[] {
 export async function dailyBudget(): Promise<number> {
   const s = await repo().get("settings", { tenant_id: TENANT(), key: "ai_daily_budget_eur" });
   const fromDb = s ? Number((s.value as { v: number }).v) : undefined;
-  return fromDb ?? Number(process.env.AI_DAILY_BUDGET_EUR || 0);
+  // AI_DAILY_BUDGET_EUR (environment) is a hard ceiling when set: the dashboard can lower it, never exceed it.
+  const envCap = process.env.AI_DAILY_BUDGET_EUR !== undefined && process.env.AI_DAILY_BUDGET_EUR !== "" ? Math.max(0, Number(process.env.AI_DAILY_BUDGET_EUR)) : undefined;
+  const v = fromDb ?? envCap ?? 0;
+  return Math.max(0, envCap !== undefined ? Math.min(v, envCap) : v);
 }
 
 export async function spentToday(): Promise<number> {

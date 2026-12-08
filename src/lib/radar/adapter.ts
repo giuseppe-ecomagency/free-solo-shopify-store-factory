@@ -92,13 +92,13 @@ export function profilesFromCsv(text: string): RadarProfile[] {
 /** Read-only access to a Client Radar SQLite database (never writes). */
 export function profilesFromRadarDb(file: string, limit = 2000): RadarProfile[] {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { DatabaseSync } = require("node:sqlite");
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite"); // not bundled by Turbopack
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     const cols = new Set((db.prepare("PRAGMA table_info(profiles)").all() as { name: string }[]).map((c) => c.name));
     const pick = ["name", "platform", "username", "url", "followers", "followers_date", "sector", "category", "region", "province", "city", "website", "ecommerce", "score", "contactable", "reliability", "source"].filter((c) => cols.has(c));
     if (cols.has("site_status")) pick.push("site_status");
-    let rows = db.prepare(`SELECT ${pick.join(",")}, company_id FROM profiles ORDER BY coalesce(score,0) DESC LIMIT ?`).all(limit) as (RadarProfile & { company_id?: number })[];
+    let rows = db.prepare(`SELECT ${pick.join(",")}, company_id FROM profiles ORDER BY coalesce(score,0) DESC LIMIT ?`).all(limit) as unknown as (RadarProfile & { company_id?: number })[];
     // respect Client Radar oppositions (do-not-contact list)
     const hasOpp = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='oppositions'").get();
     if (hasOpp) {

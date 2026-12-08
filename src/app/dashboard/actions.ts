@@ -1,0 +1,281 @@
+"use server";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { TENANT, audit, repo } from "@/lib/db";
+import { requireOperator } from "@/lib/dash";
+import { createProject, generate, latestSpec, revokePreview, rotatePreview, saveSpecVersion, type Mode } from "@/lib/pipeline";
+import { createBatch, processQueue, regenerate, retryFailed, setBatchStatus, setSetting } from "@/lib/queue/engine";
+import { runQa } from "@/lib/qa/engine";
+import { approveAssets, buildSalesAssets } from "@/lib/sales/engine";
+import { importLeads, profilesFromCsv, profilesFromRadarDb, toSourceInput, type RadarProfile } from "@/lib/radar/adapter";
+import { FONT_LIBRARY } from "@/lib/creative/archetypes";
+import { contrast } from "@/lib/brand/color";
+import type { SourceInput } from "@/lib/input/types";
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const num = (v: string) => (v === "" ? undefined : Number(v.replace(",", ".")));
+const list = (v: string) => v.split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+const ALLOWED_IMG = /^image\/(png|jpe?g|webp)$/;
+
+async function appBase() {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
+  return process.env.APP_BASE_URL || `${proto}://${host}`;
+}
+
+/* ------------------------------------------------------------ generator */
+
+export async function createAndGenerate(form: FormData) {
+  await requireOperator();
+  const url = str(form, "url");
+  const products = str(form, "products")
+    .split(/\r?\n/)
+    .map((l) => l.split("|").map((x) => x.trim()))
+    .filter((p) => p[0])
+    .slice(0, 200)
+    .map(([title, price, category, sizes, colors]) => ({
+      title,
+      price: price ? num(price) : undefined,
+      currency: "EUR",
+      category: category || undefined,
+      sizes: sizes ? list(sizes) : undefined,
+      colors: colors ? list(colors) : undefined,
+    }));
+  const images = [];
+  const kind = (str(form, "imageKind") || "screenshot") as "screenshot";
+  for (const f of form.getAll("images")) {
+    if (!(f instanceof File) || !f.size) continue;
+    if (!ALLOWED_IMG.test(f.type)) throw new Error(`Formato immagine non ammesso: ${f.name}`);
+    if (f.size > 4_000_000) throw new Error(`Immagine troppo grande (max 4 MB in totale per invio): ${f.name}`);
+    images.push({ id: crypto.randomUUID(), name: f.name.slice(0, 200), kind, rightsDeclared: form.get("rights") === "on", dataUrl: `data:${f.type};base64,${Buffer.from(await f.arrayBuffer()).toString("base64")}` });
+  }
+  const colors = list(str(form, "colors")).filter((c) => /^#[0-9a-fA-F]{6}$/.test(c));
+  const input: SourceInput = {
+    url: url || undefined,
+    name: str(form, "name") || undefined,
+    locale: (str(form, "locale") || "it") as SourceInput["locale"],
+    extraLocales: form.getAll("extraLocales").map(String) as SourceInput["extraLocales"],
+    assetPolicy: (str(form, "assetPolicy") || "placeholders-only") as SourceInput["assetPolicy"],
+    images,
+    manual: {
+      name: str(form, "name") || undefined,
+      description: str(form, "description") || undefined,
+      tagline: str(form, "tagline") || undefined,
+      industryHint: str(form, "industry") || undefined,
+      city: str(form, "city") || undefined,
+      colors: colors.length ? colors : undefined,
+      products: products.length ? products : undefined,
+      socials: list(str(form, "socials")).filter((u) => /^https:\/\//.test(u)),
+    },
+  };
+  if (!input.url && !input.manual?.name) throw new Error("Indicare almeno un URL o il nome del brand");
+  const mode = (str(form, "mode") || "express") as Mode;
+  const pid = await createProject(input, { mode });
+  await generate(pid, mode, { archetype: str(form, "archetype") || undefined });
+  redirect(`/dashboard/projects/${pid}?link=${Date.now()}`);
+}
+
+/* ------------------------------------------------------------ editor (no full regeneration) */
+
+export async function saveEdits(form: FormData) {
+  await requireOperator();
+  const pid = str(form, "projectId");
+  const spec = await latestSpec(pid);
+  if (!spec) throw new Error("Progetto non trovato");
+  const next = structuredClone(spec);
+  for (const k of Object.keys(next.tokens.colors) as (keyof typeof next.tokens.colors)[]) {
+    const v = str(form, `color_${k}`);
+    if (/^#[0-9a-fA-F]{6}$/.test(v)) next.tokens.colors[k] = v.toLowerCase();
+  }
+  const warnings: string[] = [];
+  if (contrast(next.tokens.colors.text, next.tokens.colors.background) < 4.5) warnings.push("contrasto testo/sfondo sotto 4.5:1");
+  if (contrast(next.tokens.colors.onPrimary, next.tokens.colors.primary) < 4.5) warnings.push("contrasto bottone sotto 4.5:1");
+  const hf = FONT_LIBRARY[str(form, "headingFont")];
+  const bf = FONT_LIBRARY[str(form, "bodyFont")];
+  if (hf) next.tokens.typography.heading = { ...next.tokens.typography.heading, family: hf.family, shopify: hf.shopify };
+  if (bf) next.tokens.typography.body = { ...next.tokens.typography.body, family: bf.family, shopify: bf.shopify };
+  const radius = num(str(form, "radius"));
+  if (radius != null && radius >= 0 && radius <= 32) next.tokens.radius = radius;
+  const bs = str(form, "buttonStyle");
+  if (bs === "solid" || bs === "outline" || bs === "underline") next.tokens.buttonStyle = bs;
+  const home = next.pages.find((p) => p.template === "index");
+  if (home) {
+    for (const sec of home.sections) {
+      sec.disabled = form.get(`enabled_${sec.id}`) !== "on";
+      for (const key of ["heading", "subheading", "text", "button_label"]) {
+        const field = `s_${sec.id}_${key}`;
+        if (form.has(field)) sec.settings[key] = str(form, field).slice(0, 2000);
+      }
+    }
+    home.sections.sort((a, b) => (num(str(form, `order_${a.id}`)) ?? 99) - (num(str(form, `order_${b.id}`)) ?? 99));
+  }
+  const ann = str(form, "announcement");
+  for (const p of next.pages) for (const sec of p.sections) if (sec.type === "announcement-bar" && form.has("announcement")) sec.settings.text = ann.slice(0, 200);
+  await saveSpecVersion(pid, next, `modifica manuale${warnings.length ? ` (attenzione: ${warnings.join(", ")})` : ""}`);
+  revalidatePath(`/dashboard/projects/${pid}`);
+  redirect(`/dashboard/projects/${pid}?saved=1${warnings.length ? `&warn=${encodeURIComponent(warnings.join(", "))}` : ""}`);
+}
+
+export async function regenerateProject(form: FormData) {
+  await requireOperator();
+  const pid = str(form, "projectId");
+  await generate(pid, (str(form, "mode") || "express") as Mode, { archetype: str(form, "archetype") || undefined });
+  redirect(`/dashboard/projects/${pid}?regenerated=1`);
+}
+
+export async function previewAction(form: FormData) {
+  await requireOperator();
+  const pid = str(form, "projectId");
+  if (str(form, "op") === "revoke") await revokePreview(str(form, "token"));
+  else await rotatePreview(pid);
+  redirect(`/dashboard/projects/${pid}?link=${Date.now()}`);
+}
+
+export async function qaAction(form: FormData) {
+  await requireOperator();
+  const pid = str(form, "projectId");
+  await runQa(pid, { screenshots: form.get("screenshots") === "on", baseUrl: process.env.QA_BASE_URL || (await appBase()) });
+  redirect(`/dashboard/projects/${pid}?qa=${Date.now()}#qa`);
+}
+
+export async function salesAction(form: FormData) {
+  await requireOperator();
+  const pid = str(form, "projectId");
+  await buildSalesAssets(pid);
+  redirect(`/dashboard/projects/${pid}?sales=${Date.now()}#sales`);
+}
+
+export async function approveAction(form: FormData) {
+  await requireOperator();
+  const ids = form.getAll("ids").map(String);
+  const note = str(form, "note");
+  if (!note) throw new Error("Scrivere una nota di approvazione (cosa è stato verificato)");
+  const res = await approveAssets(ids, note);
+  redirect(`/dashboard/sales?approved=${res.approved.length}&refused=${res.refused.length}`);
+}
+
+/* ------------------------------------------------------------ batch */
+
+export async function batchAction(form: FormData) {
+  await requireOperator();
+  const mode = (str(form, "mode") || "express") as Mode;
+  const policy = (str(form, "assetPolicy") || "placeholders-only") as SourceInput["assetPolicy"];
+  const inputs = str(form, "lines")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 1000)
+    .map((l) => {
+      const [first, sector] = l.split(";").map((x) => x.trim());
+      return /^https?:\/\//.test(first)
+        ? { url: first, assetPolicy: policy, manual: sector ? { industryHint: sector } : undefined }
+        : { kind: "manual", name: first, assetPolicy: policy, manual: { name: first, industryHint: sector || undefined } };
+    });
+  const res = await createBatch(str(form, "name") || `Batch ${new Date().toLocaleDateString("it-IT")}`, inputs, { mode, priority: num(str(form, "priority")) ?? 5 });
+  redirect(`/dashboard/batch?created=${res.created}&dup=${res.duplicates}&invalid=${res.invalid.length}`);
+}
+
+export async function batchControl(form: FormData) {
+  await requireOperator();
+  const op = str(form, "op");
+  const bid = str(form, "batchId");
+  if (op === "pause" || op === "active" || op === "cancelled") await setBatchStatus(bid, op === "pause" ? "paused" : op);
+  if (op === "retry") await retryFailed(bid || undefined);
+  if (op === "work") {
+    const r = await processQueue({ maxJobs: Math.min(30, num(str(form, "max")) ?? 10) });
+    redirect(`/dashboard/batch?worked=${encodeURIComponent(JSON.stringify(r))}`);
+  }
+  if (op === "globalPause") await setSetting("queue_paused", true);
+  if (op === "globalResume") await setSetting("queue_paused", false);
+  redirect("/dashboard/batch");
+}
+
+export async function regenerateSelected(form: FormData) {
+  await requireOperator();
+  const ids = form.getAll("ids").map(String).slice(0, 500);
+  const n = ids.length ? await regenerate(ids, (str(form, "mode") || "express") as Mode, str(form, "archetype") || undefined) : 0;
+  redirect(`/dashboard/projects?queued=${n}`);
+}
+
+/* ------------------------------------------------------------ leads */
+
+export async function importLeadsAction(form: FormData) {
+  await requireOperator();
+  let profiles: RadarProfile[] = [];
+  const f = form.get("csv");
+  if (f instanceof File && f.size) {
+    if (f.size > 5_000_000) throw new Error("CSV troppo grande (max 5 MB)");
+    profiles = profilesFromCsv(await f.text());
+  } else if (form.get("fromDb") === "on") {
+    if (!process.env.RADAR_DB_PATH) throw new Error("RADAR_DB_PATH non configurato");
+    profiles = profilesFromRadarDb(process.env.RADAR_DB_PATH);
+  }
+  const res = await importLeads(profiles);
+  redirect(`/dashboard/leads?created=${res.created}&updated=${res.updated}`);
+}
+
+export async function leadsAction(form: FormData) {
+  await requireOperator();
+  const r = repo();
+  const ids = form.getAll("ids").map(String).slice(0, 1000);
+  const op = str(form, "op");
+  if (op === "status") {
+    const status = str(form, "status");
+    for (const lid of ids) await r.update("leads", { id: lid, tenant_id: TENANT() }, { status });
+    await audit("leads.status", ids.join(",").slice(0, 500), status);
+    redirect("/dashboard/leads");
+  }
+  if (op === "generate") {
+    const inputs = [];
+    for (const lid of ids) {
+      const l = await r.get("leads", { id: lid, tenant_id: TENANT() });
+      if (!l || l.status === "non contattare") continue;
+      inputs.push(toSourceInput((l.data as { profile: RadarProfile }).profile));
+    }
+    const res = await createBatch(`Lead ${new Date().toLocaleDateString("it-IT")}`, inputs, { mode: (str(form, "mode") || "express") as Mode });
+    for (const lid of ids) await r.update("leads", { id: lid, tenant_id: TENANT(), status: "nuovo" }, { status: "anteprima in coda" });
+    redirect(`/dashboard/batch?created=${res.created}&dup=${res.duplicates}&invalid=${res.invalid.length}`);
+  }
+  redirect("/dashboard/leads");
+}
+
+/* ------------------------------------------------------------ settings */
+
+export async function settingsAction(form: FormData) {
+  await requireOperator();
+  const section = str(form, "section");
+  if (section === "sender") {
+    const email = str(form, "email");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Email mittente non valida");
+    await setSetting("sender", { name: str(form, "name"), company: str(form, "company"), email, phone: str(form, "phone") || undefined, website: str(form, "website") || undefined, vat: str(form, "vat") || undefined });
+  }
+  if (section === "prices") {
+    const items = str(form, "prices")
+      .split(/\r?\n/)
+      .map((l) => l.split("|").map((x) => x.trim()))
+      .filter((p) => p[0] && p[1])
+      .map(([label, price, includes], n) => ({ id: `voce-${n + 1}`, label, price: Number(price.replace(",", ".")), currency: "EUR", includes: includes ? includes.split(";").map((x) => x.trim()).filter(Boolean) : [] }))
+      .filter((i) => Number.isFinite(i.price) && i.price >= 0);
+    await setSetting("price_list", items);
+  }
+  if (section === "limits") {
+    const budget = num(str(form, "budget")) ?? 0;
+    await setSetting("ai_daily_budget_eur", Math.max(0, budget));
+    await setSetting("qa_threshold", Math.min(100, Math.max(0, num(str(form, "qa")) ?? 80)));
+    await setSetting("max_generations_per_day", Math.max(0, Math.floor(num(str(form, "cap")) ?? 200)));
+    await setSetting("worker_concurrency", Math.min(8, Math.max(1, Math.floor(num(str(form, "concurrency")) ?? 2))));
+  }
+  if (section === "weights") {
+    let w: unknown;
+    try {
+      w = JSON.parse(str(form, "weights") || "{}");
+    } catch {
+      throw new Error("Pesi non validi: usare JSON, es. {\"noEcommerce\": 30}");
+    }
+    const clean = Object.fromEntries(Object.entries(w as object).filter(([, v]) => typeof v === "number" && Number.isFinite(v)));
+    await setSetting("lead_weights", clean);
+  }
+  redirect("/dashboard/settings?saved=1");
+}
