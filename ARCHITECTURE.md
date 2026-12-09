@@ -58,3 +58,10 @@ tabelle, funzione `claim_jobs` con `FOR UPDATE SKIP LOCKED`).
 - Immagini caricate salvate come base64 nel DB (semplice; da spostare su storage oggetti oltre ~300 progetti con immagini).
 - Le immagini non vengono inserite negli `image_picker` del tema: si caricano nello store in fase di produzione (piano di setup nel pacchetto).
 - Cache Components di Next disattivati (app dinamica legata al DB).
+
+## Deploy su Vercel
+
+- Progetto Vercel `free-solo-store-factory` collegato al repository: ogni push su `main` fa un deploy di produzione. Regione funzioni: `fra1` (`vercel.json`), vicina a Supabase `eu-central-1`.
+- Su Vercel il filesystem è in sola lettura e non c'è Chromium: i dati stanno su Supabase (senza `SUPABASE_URL` l'app si rifiuta di partire) e `browserAvailable()` è falso.
+- Senza browser la coda prende solo job `generate` e `sales`. I job `qa` (screenshot, controlli nel browser) li esegue il worker GitHub Actions, che ha Chromium. `QA_BROWSER=on|off` forza il comportamento.
+- Variabili impostate su Vercel: `SESSION_SECRET`, `CRON_SECRET`, `AI_DAILY_BUDGET_EUR=0`, `APP_BASE_URL`, `QA_BASE_URL`. Mancano `ADMIN_PASSWORD` (la sceglie l'operatore) e le chiavi Supabase: finché manca la password l'app risponde 503.
