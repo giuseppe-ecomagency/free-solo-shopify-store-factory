@@ -39,7 +39,23 @@ Tutti i dati sono **inventati** (marcati "prova").
 ## CI su GitHub Actions
 Eseguita a ogni push: typecheck, test, Theme Check, build, E2E. Prima esecuzione verde l'8/12/2026.
 
+## Prove online (Vercel + Supabase, 9/12/2026)
+Script `scripts/online-smoke.mjs`, contro https://free-solo-store-factory.vercel.app con database Supabase reale. Accesso alla dashboard con sessione firmata dal segreto di sessione (il login con password giusta non è stato provato: la password non è nota a chi ha eseguito le prove).
+
+| Prova | Esito |
+|---|---|
+| /dashboard senza sessione → /login | ✅ |
+| /api/worker e /api/handoff senza credenziali → 401 | ✅ |
+| Login con password sbagliata rifiutato (e registrato nell'audit) | ✅ |
+| Dashboard con sessione (legge Supabase) | ✅ HTTP 200 |
+| Generazione anteprima food dalla dashboard | ✅ ~3 s dal clic alla pagina progetto |
+| Anteprima desktop e mobile: noindex, nessun overflow, collezione → prodotto, prodotto senza prezzo senza importo, checkout disattivato | ✅ |
+| Pulsante QA su Vercel → job messo in coda per il worker | ✅ |
+| /api/worker con CRON_SECRET: non prende i job QA (niente browser) | ✅ |
+| Export tema (58 file), CSV, bundle | ✅ |
+| Revoca link → 404 | ✅ |
+
 ## Non testato
-- Siti web reali, Supabase, fornitori AI, upload su Shopify, worker pianificato, deploy cloud. Vedi STATO.md.
+- Siti web reali, fornitori AI, upload su Shopify, worker GitHub contro Supabase (in attesa della prima esecuzione), login con la password vera. Vedi STATO.md.
 
 Screenshot di esempio: `docs/screenshots/`.

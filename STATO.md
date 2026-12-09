@@ -27,11 +27,11 @@ Legenda: **Implementato** (codice presente) · **Testato** (test automatici supe
 | Sales Asset Engine (osservazioni, messaggio, proposta da listino, mockup, approvazione) | ✅ | ✅ unit + E2E | ❌ | ❌ | nessun invio: consegna al Client Radar via CSV |
 | AI Provider Router con budget | ✅ | ✅ (budget 0 → nessuna chiamata) | ❌ | ❌ | **nessun fornitore AI provato davvero**: mancano chiavi e budget |
 | Dashboard (11 sezioni) e login | ✅ | ✅ E2E | ❌ | — | |
-| Supabase (schema, RLS, claim_jobs) | ✅ migrazione SQL | ✅ applicata, RLS attiva su tutte le tabelle, advisor sicurezza senza segnalazioni, `claim_jobs` eseguibile solo da service_role | ✅ progetto `free-solo-store-factory` (eu-central-1) | — | manca la chiave service role su Vercel e GitHub (la inserisce l'utente): app non ancora provata contro Supabase |
+| Supabase (schema, RLS, claim_jobs) | ✅ migrazione SQL | ✅ applicata, RLS su tutte le tabelle, advisor sicurezza senza segnalazioni; ✅ app online legge e scrive (progetti, coda, audit) | ✅ progetto `free-solo-store-factory` (eu-central-1) | dati di prova inventati | piano gratuito: si mette in pausa dopo 1 settimana senza attività |
 | CI (GitHub Actions) | ✅ | ✅ eseguita su GitHub: verde (test, Theme Check, build, E2E) | — | — | |
-| Worker pianificato (GitHub Actions) | ✅ | ❌ | ❌ | — | disattivato finché non ci sono Supabase e `WORKER_ENABLED=true` |
-| Deploy cloud (Vercel) | ✅ progetto `free-solo-store-factory` collegato a GitHub, regione fra1 | build Vercel riuscita | ✅ https://free-solo-store-factory.vercel.app | — | bloccato (503) finché mancano `ADMIN_PASSWORD` e Supabase; piano Pro da attivare dall'utente (Hobby è solo non commerciale) |
-| QA su Vercel | ✅ senza browser: i job QA restano in coda per il worker GitHub | ✅ unit | — | — | il pulsante QA su Vercel mette in coda il QA completo |
+| Worker pianificato (GitHub Actions) | ✅ | ❌ non ancora eseguito online | — | — | job QA in coda su Supabase dal 9/12; il cron parte alle 7:00 UTC (lun-sab) o a mano con "Run workflow". Segreti/variabili GitHub inseriti dall'utente, non verificabili da qui |
+| Deploy cloud (Vercel) | ✅ progetto `free-solo-store-factory` collegato a GitHub, regione fra1 | ✅ prove online 9/12 (`scripts/online-smoke.mjs`) | ✅ https://free-solo-store-factory.vercel.app | dati di prova inventati | `ADMIN_PASSWORD` provvisoria da sostituire; piano Pro da confermare dall'utente |
+| QA su Vercel | ✅ senza browser: i job QA restano in coda per il worker GitHub | ✅ unit + online (job messo in coda, worker Vercel non lo prende) | ✅ | — | |
 | Invio messaggi | non previsto | — | — | — | per scelta: l'invio resta al Client Radar/Outreach con il suo Compliance Engine |
 
 ## Definition of Done
