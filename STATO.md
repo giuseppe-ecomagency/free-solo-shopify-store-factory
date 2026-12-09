@@ -27,7 +27,7 @@ Legenda: **Implementato** (codice presente) · **Testato** (test automatici supe
 | Sales Asset Engine (osservazioni, messaggio, proposta da listino, mockup, approvazione) | ✅ | ✅ unit + E2E | ❌ | ❌ | nessun invio: consegna al Client Radar via CSV |
 | AI Provider Router con budget | ✅ | ✅ (budget 0 → nessuna chiamata) | ❌ | ❌ | **nessun fornitore AI provato davvero**: mancano chiavi e budget |
 | Dashboard (11 sezioni) e login | ✅ | ✅ E2E | ❌ | — | |
-| Supabase (schema, RLS, claim_jobs) | ✅ migrazione SQL | ❌ non eseguita | ❌ | — | **bloccato**: il piano gratuito ammette 2 progetti attivi e l'organizzazione ne ha già 2 (usati da altri progetti); serve liberare uno slot o passare a Pro |
+| Supabase (schema, RLS, claim_jobs) | ✅ migrazione SQL | ✅ applicata, RLS attiva su tutte le tabelle, advisor sicurezza senza segnalazioni, `claim_jobs` eseguibile solo da service_role | ✅ progetto `free-solo-store-factory` (eu-central-1) | — | manca la chiave service role su Vercel e GitHub (la inserisce l'utente): app non ancora provata contro Supabase |
 | CI (GitHub Actions) | ✅ | ✅ eseguita su GitHub: verde (test, Theme Check, build, E2E) | — | — | |
 | Worker pianificato (GitHub Actions) | ✅ | ❌ | ❌ | — | disattivato finché non ci sono Supabase e `WORKER_ENABLED=true` |
 | Deploy cloud (Vercel) | ✅ progetto `free-solo-store-factory` collegato a GitHub, regione fra1 | build Vercel riuscita | ✅ https://free-solo-store-factory.vercel.app | — | bloccato (503) finché mancano `ADMIN_PASSWORD` e Supabase; piano Pro da attivare dall'utente (Hobby è solo non commerciale) |
