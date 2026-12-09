@@ -85,6 +85,8 @@ export const BrandDNA = z.object({
   priceRange: fact(z.object({ min: z.number(), max: z.number(), currency: z.string().length(3) })).optional(),
   toneOfVoice: fact(z.array(z.string().max(40)).max(8)).optional(),
   visualStyle: fact(z.array(z.string().max(40)).max(8)).optional(),
+  /** derived from the brand's own product photos (deterministic image analysis) */
+  imagery: fact(z.object({ productOrientation: z.enum(["portrait", "square", "landscape"]).optional(), background: z.enum(["plain-light", "plain-dark", "scene", "mixed"]).optional(), sample: z.number().int() })).optional(),
   targetAudience: fact(z.string().max(300)).optional(),
   distinctive: z.array(fact(z.string().max(300))).default([]),
   opportunities: z.array(fact(z.string().max(300))).default([]),

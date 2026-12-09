@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { repo, useMemoryRepo } from "@/lib/db";
+import { migrateLegacyAssets, putAsset, readAsset, storageStats } from "@/lib/assets/store";
 import { createBatch, processQueue, queueStats, retryFailed, setBatchStatus, setSetting, sourceKey } from "@/lib/queue/engine";
 import { runQa, scoreOf, staticChecks } from "@/lib/qa/engine";
 import { approveAssets, buildSalesAssets } from "@/lib/sales/engine";
@@ -177,8 +178,47 @@ describe("uploaded images", () => {
     expect(json).toMatch(/\/api\/assets\/[0-9a-f-]{36}/);
     expect(json).not.toContain("data:image/png;base64,iVBOR");
     const asset = (await repo().list("assets", { where: { project_id: pid } }))[0];
-    const meta = await sharp(Buffer.from(String(asset.b64), "base64")).metadata();
+    expect(asset.b64).toBe(""); // bytes are not stored in the row any more
+    const stored = (await readAsset(String(asset.id)))!;
+    const meta = await sharp(stored.bytes).metadata();
     expect(Math.max(meta.width!, meta.height!)).toBeLessThanOrEqual(2000);
+    expect(meta.format).toBe("webp");
+    expect(stored.bytes.length).toBeLessThan(png.length);
+  });
+});
+
+describe("asset store", () => {
+  it("compresses, deduplicates identical uploads and serves cached bytes", async () => {
+    const sharp = (await import("sharp")).default;
+    const big = await sharp({ create: { width: 2600, height: 1800, channels: 3, background: { r: 30, g: 60, b: 90 } } }).jpeg({ quality: 95 }).toBuffer();
+    const a = await putAsset({ bytes: big, kind: "lifestyle", projectId: "p1", license: "operator-uploaded" });
+    const b = await putAsset({ bytes: big, kind: "lifestyle", projectId: "p2", license: "operator-uploaded" });
+    expect(a.deduplicated).toBe(false);
+    expect(b.deduplicated).toBe(true);
+    expect(b.sha256).toBe(a.sha256);
+    expect(a.id).not.toBe(b.id); // per-project metadata, one stored blob
+    expect((await repo().list("blobs", { where: {} })).length).toBe(1);
+    expect(Math.max(a.width!, a.height!)).toBe(2000);
+    const st = await storageStats();
+    expect(st.uniqueBlobs).toBe(1);
+    expect(st.assets).toBe(2);
+    expect((await readAsset(b.id))!.etag).toBe(a.sha256);
+  });
+
+  it("migrates legacy base64 rows to the blob store", async () => {
+    const sharp = (await import("sharp")).default;
+    const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: { r: 1, g: 2, b: 3 } } }).png().toBuffer();
+    await repo().insert("assets", { id: "00000000-0000-4000-8000-000000000001", tenant_id: "default", project_id: null, kind: "logo", mime: "image/png", b64: png.toString("base64"), license: "operator-uploaded", name: "old", created_at: new Date().toISOString() });
+    expect((await storageStats()).legacy).toBe(1);
+    const res = await migrateLegacyAssets();
+    expect(res.moved).toBe(1);
+    expect((await storageStats()).legacy).toBe(0);
+    const r = (await readAsset("00000000-0000-4000-8000-000000000001"))!;
+    expect(r.bytes.length).toBeGreaterThan(0);
+  });
+
+  it("rejects non-image bytes", async () => {
+    await expect(putAsset({ bytes: Buffer.from("<svg onload=alert(1)>"), kind: "logo", license: "operator-uploaded" })).rejects.toThrow();
   });
 });
 
@@ -217,5 +257,26 @@ describe("serverless runtime (Vercel)", () => {
     } finally {
       delete process.env.QA_BROWSER;
     }
+  });
+});
+
+describe("multimodal (deterministic) product imagery", () => {
+  it("detects packshots on light background and uses the brand's own photo format", async () => {
+    const sharp = (await import("sharp")).default;
+    // portrait packshot: white frame with a dark product in the middle
+    const packshot = async (seed: number) =>
+      sharp({ create: { width: 600, height: 900, channels: 3, background: "#ffffff" } })
+        .composite([{ input: await sharp({ create: { width: 300, height: 500, channels: 3, background: { r: 40 + seed, g: 30, b: 20 } } }).png().toBuffer(), top: 200, left: 150 }])
+        .png()
+        .toBuffer();
+    const imgs = await Promise.all([1, 2, 3].map(async (i) => ({ id: `p${i}`, name: `p${i}.png`, kind: "product" as const, rightsDeclared: true, dataUrl: `data:image/png;base64,${(await packshot(i * 10)).toString("base64")}` })));
+    const pid = await createProject({ kind: "manual", manual: { name: "Legno Prova (prova)", industryHint: "furniture" }, assetPolicy: "brand-owned-demo", images: imgs });
+    await generate(pid);
+    const spec = (await latestSpec(pid))!;
+    const dna = (await repo().list("brand_dna", { where: { project_id: pid } }))[0].data as { imagery?: { value: { background: string; productOrientation: string } }; visualStyle?: { value: string[] } };
+    expect(dna.imagery?.value.background).toBe("plain-light");
+    expect(dna.imagery?.value.productOrientation).toBe("portrait");
+    expect(dna.visualStyle?.value).toContain("packshot su fondo chiaro");
+    expect(spec.tokens.imageRatio).toBe("portrait"); // furniture default would be landscape
   });
 });

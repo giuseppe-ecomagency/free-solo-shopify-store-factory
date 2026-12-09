@@ -8,7 +8,8 @@ import type { Fact } from "@/lib/schema/store";
 import type { QaReport } from "@/lib/qa/engine";
 import type { SalesAssets } from "@/lib/sales/engine";
 import { fmtDate, s } from "@/lib/dash";
-import { previewAction, productionApprovalAction, qaAction, regenerateProject, salesAction, saveEdits } from "../../actions";
+import { previewAction, productionApprovalAction, qaAction, regenerateProject, salesAction, saveEdits, sectionAction } from "../../actions";
+import { EDITABLE_FIELDS } from "@/lib/editor/sections";
 import { REQUIRED_CHECKS, type ProductionApproval } from "@/lib/shopify/deploy";
 
 const KIND: Record<string, string> = { verified: "verificato", inferred: "dedotto", proposed: "proposto" };
@@ -27,18 +28,6 @@ function FactRow({ label, f, render }: { label: string; f?: Fact<unknown>; rende
   );
 }
 
-const EDITABLE: Record<string, string[]> = {
-  hero: ["heading", "subheading", "button_label"],
-  "rich-text": ["heading", "text"],
-  "editorial-story": ["heading", "text"],
-  "image-with-text": ["heading", "text"],
-  "featured-collection": ["heading"],
-  "category-tiles": ["heading"],
-  newsletter: ["heading", "text"],
-  faq: ["heading"],
-  lookbook: ["heading"],
-  "shop-the-look": ["heading"],
-};
 
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }) {
   const { id } = await params;
@@ -79,8 +68,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           </form>
         </div>
       </div>
-      {sp.saved ? <p className="text-green-800">Modifiche salvate come nuova versione (anteprima aggiornata, nessuna rigenerazione).</p> : null}
-      {sp.warn ? <p className="text-amber-800">Attenzione: {sp.warn}. Il controllo qualità lo segnalerà.</p> : null}
+      {sp.saved === "1" ? <p className="text-green-800">Modifiche salvate come nuova versione (anteprima aggiornata, nessuna rigenerazione).</p> : null}
+      {sp.warn ? <p className="text-amber-800">Attenzione: {sp.warn}. </p> : null}
       {pdata.error ? <p className="text-red-800">Errore ultima generazione: {pdata.error}</p> : null}
 
       <section className="card grid gap-3">
@@ -152,12 +141,19 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             <div className="grid gap-2">
               <div className="font-medium text-sm">Sezioni della home (ordine, visibilità e testi)</div>
               {home?.sections.map((sec, i) => (
-                <div key={sec.id} className="border rounded-md p-3 grid gap-2">
-                  <div className="flex gap-3 items-center">
+                <div key={sec.id} id={`sec-${sec.id}`} className={`border rounded-md p-3 grid gap-2 ${sec.disabled ? "opacity-60" : ""}`}>
+                  <div className="flex gap-3 items-center flex-wrap">
                     <input name={`order_${sec.id}`} type="number" defaultValue={i + 1} className="!w-16" aria-label="Ordine" />
                     <label className="flex gap-2 items-center"><input type="checkbox" name={`enabled_${sec.id}`} defaultChecked={!sec.disabled} /> <strong>{sec.type}</strong></label>
+                    <span className="flex gap-1 ml-auto text-xs">
+                      <button className="btn btn-ghost !px-2 !py-1 !text-xs" formAction={sectionAction} name="sectionOp" value={`up:${sec.id}`} title="Sposta su">↑</button>
+                      <button className="btn btn-ghost !px-2 !py-1 !text-xs" formAction={sectionAction} name="sectionOp" value={`down:${sec.id}`} title="Sposta giù">↓</button>
+                      <button className="btn btn-ghost !px-2 !py-1 !text-xs" formAction={sectionAction} name="sectionOp" value={`toggle:${sec.id}`}>{sec.disabled ? "Mostra" : "Nascondi"}</button>
+                      {(EDITABLE_FIELDS[sec.type] ?? []).some((k) => k in sec.settings) && <button className="btn btn-ghost !px-2 !py-1 !text-xs" formAction={sectionAction} name="sectionOp" value={`save:${sec.id}`}>Salva solo questa</button>}
+                      {spec.version > 1 && <button className="btn btn-ghost !px-2 !py-1 !text-xs" formAction={sectionAction} name="sectionOp" value={`restore:${sec.id}`} title="Ripristina la sezione dalla versione precedente">↺ v{spec.version - 1}</button>}
+                    </span>
                   </div>
-                  {(EDITABLE[sec.type] ?? []).filter((k) => k in sec.settings).map((k) => (
+                  {(EDITABLE_FIELDS[sec.type] ?? []).filter((k) => k in sec.settings).map((k) => (
                     <label key={k} className="grid gap-1">{k}{k === "text" ? <textarea name={`s_${sec.id}_${k}`} defaultValue={s(sec.settings[k])} rows={2} /> : <input name={`s_${sec.id}_${k}`} defaultValue={s(sec.settings[k])} />}</label>
                   ))}
                 </div>
@@ -185,7 +181,13 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         {qa ? (
           <>
             <p><strong>Punteggio {qa.score}</strong> / soglia {qa.threshold} — {qa.passed ? <span className="text-green-800">superato</span> : <span className="text-red-800">bloccato</span>} (v{qa.specVersion}, browser: {qa.browser}{qa.browserNote ? `, ${qa.browserNote}` : ""})</p>
-            <div className="flex flex-wrap gap-2 my-2">{Object.entries(qa.checks).map(([k, v]) => <span key={k} className={`badge ${v.ok ? "k-verified" : "text-red-800"}`}>{k} {v.ok ? "ok" : "ko"}</span>)}</div>
+            <div className="flex flex-wrap gap-2 my-2">{Object.entries(qa.checks).map(([k, v]) => <span key={k} title={v.detail} className={`badge ${v.ok ? "k-verified" : "text-red-800"}`}>{k} {v.ok ? "ok" : "ko"}</span>)}</div>
+            {(qa.checks.distinct?.detail || qa.metrics?.coherence !== undefined) && (
+              <p className="text-xs text-neutral-600 my-1">
+                {qa.metrics?.coherence !== undefined && <>Coerenza con il brand: {qa.metrics.coherence}/100. </>}
+                {qa.checks.distinct?.detail}
+              </p>
+            )}
             {qa.issues.length ? <table><tbody>{qa.issues.map((i, n) => <tr key={n}><td>{i.severity}</td><td>{i.check}</td><td>{i.message}</td><td className="muted">{i.where}</td></tr>)}</tbody></table> : <p className="muted">Nessun problema rilevato.</p>}
             <div className="flex flex-wrap gap-3 mt-3">{qa.screenshots.map((x) => (
               <a key={x.assetId} href={`/api/assets/${x.assetId}`} target="_blank" rel="noreferrer" className="grid gap-1 text-xs">

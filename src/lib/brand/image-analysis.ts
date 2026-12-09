@@ -12,6 +12,8 @@ export interface ImageStats {
   meanLightness: number;
   meanSaturation: number;
   orientation: "portrait" | "square" | "landscape";
+  /** border uniformity: plain studio background (packshot) vs. a scene */
+  background: "plain-light" | "plain-dark" | "scene";
 }
 
 export function decodeDataUrl(dataUrl: string): Buffer {
@@ -46,5 +48,28 @@ export async function analyzeImage(buf: Buffer): Promise<ImageStats> {
     meanLightness: lsum / px,
     meanSaturation: ssum / px,
     orientation: ratio > 1.15 ? "landscape" : ratio < 0.87 ? "portrait" : "square",
+    background: borderBackground(data, info.width, info.height, info.channels),
   };
+}
+
+/** Classifies the frame border: low variance + light/dark mean = plain background (typical packshot). */
+export function borderBackground(data: Buffer | Uint8Array, w: number, h: number, ch: number): ImageStats["background"] {
+  const px: number[] = [];
+  const at = (x: number, y: number) => {
+    const i = (y * w + x) * ch;
+    px.push((data[i] + data[i + 1] + data[i + 2]) / 3);
+  };
+  for (let x = 0; x < w; x++) {
+    at(x, 0);
+    at(x, h - 1);
+  }
+  for (let y = 1; y < h - 1; y++) {
+    at(0, y);
+    at(w - 1, y);
+  }
+  const mean = px.reduce((a, b) => a + b, 0) / px.length;
+  const sd = Math.sqrt(px.reduce((a, b) => a + (b - mean) ** 2, 0) / px.length);
+  if (sd < 14 && mean > 200) return "plain-light";
+  if (sd < 14 && mean < 60) return "plain-dark";
+  return "scene";
 }

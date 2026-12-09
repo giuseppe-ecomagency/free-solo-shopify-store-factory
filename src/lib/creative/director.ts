@@ -79,7 +79,7 @@ export function buildTokens(dna: BrandDNA, a: Archetype, industry: IndustryProfi
       radius: a.radius,
       buttonStyle: a.buttonStyle,
       spacing: a.spacing,
-      imageRatio: industry.imageRatio,
+      imageRatio: dna.imagery?.value.productOrientation ?? industry.imageRatio,
       archetype: a.id,
     },
     notes,
@@ -134,7 +134,7 @@ export function decide(dna: BrandDNA, locale: Locale, override?: string): Creati
   return {
     archetype: a,
     tokens,
-    rationale: [`Archetipo ${a.label}: ${why}. ${a.rationale}`, ...notes, `Font: ${tokens.typography.heading.family} / ${tokens.typography.body.family}`, `Formato immagini ${tokens.imageRatio} (tipico del settore ${industry.label})`],
+    rationale: [`Archetipo ${a.label}: ${why}. ${a.rationale}`, ...notes, `Font: ${tokens.typography.heading.family} / ${tokens.typography.body.family}`, dna.imagery?.value.productOrientation ? `Formato immagini ${tokens.imageRatio} (dalle ${dna.imagery.value.sample} foto prodotto del brand)` : `Formato immagini ${tokens.imageRatio} (tipico del settore ${industry.label})`],
     cro: croStrategy(dna, industry),
     copy: buildCopy(dna, industry, locale),
   };

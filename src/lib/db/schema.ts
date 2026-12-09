@@ -49,7 +49,10 @@ CREATE TABLE IF NOT EXISTS audit_log(
 CREATE INDEX IF NOT EXISTS audit_at ON audit_log(tenant_id, at);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'default', project_id TEXT, kind TEXT NOT NULL, mime TEXT NOT NULL,
-  b64 TEXT NOT NULL, license TEXT NOT NULL, name TEXT, created_at TEXT NOT NULL);
+  b64 TEXT NOT NULL DEFAULT '', license TEXT NOT NULL, name TEXT, created_at TEXT NOT NULL,
+  sha256 TEXT, src_sha256 TEXT, size INTEGER, width INTEGER, height INTEGER);
+CREATE INDEX IF NOT EXISTS assets_src ON assets(tenant_id, src_sha256);
+CREATE TABLE IF NOT EXISTS blobs(sha256 TEXT PRIMARY KEY, mime TEXT NOT NULL, b64 TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS qa_reports(
   id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'default', project_id TEXT NOT NULL, spec_version INTEGER NOT NULL,
   score REAL NOT NULL, passed INTEGER NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL);

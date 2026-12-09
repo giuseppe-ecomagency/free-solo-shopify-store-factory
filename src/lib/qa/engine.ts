@@ -5,6 +5,7 @@
  * threshold or with blocking issues are blocked (no sales assets) or regenerated.
  */
 import { browserAvailable } from "../runtime";
+import { putAsset } from "../assets/store";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,7 +14,9 @@ import { contrast } from "../brand/color";
 import { compileTheme } from "../shopify/compile";
 import { detectInjection } from "../security/sanitize";
 import { TENANT, audit, id, nowIso, repo } from "../db";
-import { latestSpec } from "../pipeline";
+import { latestDna, latestSpec } from "../pipeline";
+import { SIMILARITY_LIMIT, coherence, nearest } from "./distinct";
+import type { StoreSpec as Spec } from "../schema/store";
 import { getSetting } from "../queue/engine";
 
 export interface Issue {
@@ -219,6 +222,7 @@ export async function runQa(projectId: string, opts: { screenshots?: boolean; ba
   const threshold = await getSetting("qa_threshold", 80);
   const { issues, checks } = staticChecks(spec);
   const report: QaReport = { projectId, specVersion: spec.version, score: 0, passed: false, threshold, issues, checks, screenshots: [], metrics: {}, browser: "skipped" };
+  await brandChecks(spec, report);
   const baseUrl = opts.baseUrl ?? process.env.QA_BASE_URL;
   if (opts.screenshots && !browserAvailable()) {
     report.browserNote = "Browser non disponibile in questo ambiente: screenshot e controlli browser li esegue il worker";
@@ -231,8 +235,7 @@ export async function runQa(projectId: string, opts: { screenshots?: boolean; ba
         const coll = spec.collections.find((c) => c.kind === "category" && c.handle !== "all") ?? spec.collections[0];
         const shots = await screenshotPreview(baseUrl, preview.token as string, [{ name: "home", path: "" }, { name: "collection", path: `/collections/${coll.handle}` }, { name: "product", path: `/products/${prod.handle}` }]);
         for (const s of shots) {
-          const aid = id();
-          await r.insert("assets", { id: aid, tenant_id: TENANT(), project_id: projectId, kind: `screenshot-${s.viewport}-${s.name}`, mime: "image/jpeg", b64: s.png.toString("base64"), license: "operator-uploaded", name: `${s.viewport}-${s.name}.jpg`, created_at: nowIso() });
+          const { id: aid } = await putAsset({ bytes: s.png, kind: `screenshot-${s.viewport}-${s.name}`, projectId, license: "operator-uploaded", name: `${s.viewport}-${s.name}`, maxSide: 4000 });
           report.screenshots.push({ name: s.name, assetId: aid, viewport: s.viewport });
           issues.push(...s.issues);
           for (const [k, v] of Object.entries(s.metrics)) report.metrics[`${s.viewport}.${s.name}.${k}`] = v;
@@ -259,6 +262,36 @@ export async function runQa(projectId: string, opts: { screenshots?: boolean; ba
   await r.update("projects", { id: projectId }, { quality_score: report.score, status: report.passed ? "qa-passed" : "qa-blocked", updated_at: nowIso() });
   await audit("qa.run", projectId, { score: report.score, passed: report.passed });
   return report;
+}
+
+/** Brand coherence (vs its own DNA) and distinctness (vs the other previews of the tenant). */
+export async function brandChecks(spec: Spec, report: QaReport) {
+  const dna = await latestDna(spec.projectId);
+  if (dna) {
+    const c = coherence(spec, dna);
+    report.issues.push(...c.issues);
+    report.metrics.coherence = c.score;
+    report.checks.coherence = { ok: !c.issues.some((i) => i.severity !== "minor"), detail: Object.entries(c.checks).map(([k, v]) => `${k} ${v ? "ok" : "no"}`).join(", ") };
+  }
+  // latest spec per other project (newest first, bounded so mass batches stay cheap)
+  const rows = await repo().list("store_specs", { where: { tenant_id: TENANT() }, order: "created_at desc", limit: 150 });
+  const seen = new Set<string>([spec.projectId]);
+  const others: Spec[] = [];
+  for (const row of rows) {
+    const pid = row.project_id as string;
+    if (seen.has(pid)) continue;
+    seen.add(pid);
+    others.push(row.data as Spec);
+  }
+  const n = nearest(spec, others);
+  report.metrics.compared = others.length;
+  if (n) {
+    report.metrics.maxSimilarity = Math.round(n.score * 100);
+    const ok = n.score < SIMILARITY_LIMIT;
+    const top = Object.entries(n.parts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(", ");
+    report.checks.distinct = { ok, detail: `Anteprima più simile: ${n.brand} (${Math.round(n.score * 100)}%; ${top})` };
+    if (!ok) report.issues.push({ check: "distinct", severity: "major", message: `Anteprima troppo simile a “${n.brand}” (${Math.round(n.score * 100)}%): ${top}` });
+  } else report.checks.distinct = { ok: true, detail: "Nessun’altra anteprima da confrontare" };
 }
 
 export function tmpDir(prefix: string) {

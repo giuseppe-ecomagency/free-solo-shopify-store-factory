@@ -2,10 +2,13 @@ import { getSetting } from "@/lib/queue/engine";
 import { priceList, sender } from "@/lib/sales/engine";
 import { DEFAULT_WEIGHTS } from "@/lib/radar/adapter";
 import { dailyBudget } from "@/lib/ai/router";
-import { settingsAction } from "../actions";
+import { logoutEverywhereAction, migrateAssetsAction, settingsAction } from "../actions";
+import { storageStats } from "@/lib/assets/store";
+import { SESSION_TTL_HOURS } from "@/lib/auth";
 
 export default async function Settings({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
+  const store = await storageStats();
   const [snd, prices, budget, qa, cap, conc, weights] = await Promise.all([
     sender(), priceList(), dailyBudget(), getSetting("qa_threshold", 80), getSetting("max_generations_per_day", 200), getSetting("worker_concurrency", 2), getSetting("lead_weights", {}),
   ]);
@@ -49,6 +52,18 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <textarea name="weights" rows={3} defaultValue={JSON.stringify(weights)} />
         </label>
         <div><button className="btn">Salva pesi</button></div>
+      </form>
+      <form action={migrateAssetsAction} className="card grid gap-2">
+        <h2>Archivio immagini</h2>
+        <p className="muted">Archivio: {store.backend === "supabase" ? "Supabase Storage (bucket privato)" : "database locale"} · {store.assets} immagini, {store.uniqueBlobs} file unici ({(store.bytes / 1048576).toFixed(1)} MB, compressi in WebP) · {store.legacy} ancora nel vecchio formato.</p>
+        {sp.migrated ? <p className="text-green-800">Spostate {sp.migrated} immagini.</p> : null}
+        {store.legacy ? <div><button className="btn">Sposta le immagini vecchie nell’archivio</button></div> : null}
+      </form>
+      <form action={logoutEverywhereAction} className="card grid gap-3">
+        <h2>Sicurezza</h2>
+        <p className="muted">Le sessioni durano {SESSION_TTL_HOURS} ore. Dopo 5 password errate l’accesso da quel dispositivo si blocca per 15 minuti (30 errori complessivi bloccano tutti).</p>
+        {sp.loggedOut ? <p className="text-green-800">Tutte le sessioni sono state chiuse.</p> : null}
+        <div><button className="btn btn-danger">Esci da tutti i dispositivi</button></div>
       </form>
     </>
   );

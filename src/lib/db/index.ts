@@ -66,6 +66,14 @@ class SqliteRepo implements Repo {
     if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
     this.db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
+    // additive migrations for databases created by older versions (ignored when already applied)
+    for (const col of ["sha256 TEXT", "src_sha256 TEXT", "size INTEGER", "width INTEGER", "height INTEGER"]) {
+      try {
+        this.db.exec(`ALTER TABLE assets ADD COLUMN ${col}`);
+      } catch {
+        /* column exists */
+      }
+    }
     this.db.exec(SQLITE_DDL);
   }
   private whereSql(where: Row = {}) {

@@ -83,3 +83,65 @@ export function buildLooks<T extends { id: string; productType?: string; tags: s
   if (!looks.length && products.length >= 2) looks.push(products.slice(0, 3).map((p) => p.id));
   return looks;
 }
+
+/* ------------------------------------------------------------------ from source data only */
+
+const SIZE_OPTION = /^(size|taglia|taglie|misura|numero|größe|talla|taille)$/i;
+type SizeSystemId = FashionSubsector["sizeSystem"];
+
+/** Sizes the brand actually sells (variant options of documented products), in a stable order. */
+export function observedSizes(products: { options?: { name: string; values: string[] }[] }[]): { sizes: string[]; system?: SizeSystemId } {
+  const seen = new Set<string>();
+  for (const p of products) for (const o of p.options ?? []) if (SIZE_OPTION.test(o.name.trim())) for (const v of o.values) seen.add(v.trim().toUpperCase());
+  const sizes = [...seen].filter(Boolean).slice(0, 30);
+  if (!sizes.length) return { sizes: [] };
+  const ALPHA = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL"];
+  const num = sizes.map((s) => Number(s.replace(",", ".")));
+  let system: SizeSystemId | undefined;
+  if (sizes.every((s) => ALPHA.includes(s))) system = "alpha";
+  else if (sizes.every((s) => /^\d{1,2}\s?(A|ANNI|Y|M|MESI)$/.test(s))) system = "kids-age";
+  else if (num.every((n) => n >= 34 && n <= 48 && (n * 2) % 1 === 0) && num.some((n) => n % 2 === 1 || n % 1 !== 0)) system = "shoe-eu";
+  else if (num.every((n) => n >= 36 && n <= 60 && n % 2 === 0)) system = "eu-numeric";
+  else if (sizes.length === 1 && /UNICA|ONE ?SIZE|TU/.test(sizes[0])) system = "one-size";
+  const order = (s: string) => (ALPHA.includes(s) ? ALPHA.indexOf(s) : Number.parseFloat(s.replace(",", ".")) || 99);
+  return { sizes: sizes.sort((a, b) => order(a) - order(b)), system };
+}
+
+/**
+ * Product attributes stated by the brand itself (materials, origin, certifications), for any sector.
+ * Each hit keeps its evidence sentence and source URL; nothing is inferred beyond the literal text.
+ */
+const ATTRIBUTE_LEXICON: { label: string; re: RegExp }[] = [
+  // textiles & leather (fashion, home)
+  ...["cotone biologico", "cotone", "lino", "seta", "lana merino", "lana", "cashmere", "viscosa", "denim", "pelle", "camoscio", "nappa", "velluto", "jersey"].map((w) => ({ label: w, re: new RegExp(`\\b${w}\\b`, "i") })),
+  // metals & stones (jewelry)
+  { label: "oro 18kt", re: /\boro\s?(18\s?k(t|arati)?|750)\b/i }, { label: "argento 925", re: /\bargento\s?(925|sterling)\b/i }, { label: "acciaio inossidabile", re: /\bacciaio\s(inox|inossidabile)\b/i },
+  // food & beauty
+  { label: "DOP", re: /\bD\.?O\.?P\.?\b/ }, { label: "IGP", re: /\bI\.?G\.?P\.?\b/ }, { label: "biologico", re: /\b(biologico|bio certificato|organic)\b/i }, { label: "vegan", re: /\bvegan[oa]?\b/i }, { label: "cruelty free", re: /\bcruelty[- ]free\b/i },
+  // origin
+  { label: "Made in Italy", re: /\b(made in italy|prodott[oa] in italia|fatt[oa] a mano in italia)\b/i }, { label: "fatto a mano", re: /\b(fatt[oa] a mano|handmade|artigianal[ei])\b/i },
+];
+
+export interface StatedAttribute {
+  label: string;
+  count: number;
+  evidence: string;
+  sourceUrl?: string;
+}
+
+export function statedAttributes(products: { title: string; description?: string; tags?: string[]; sourceUrl?: string }[], max = 6): StatedAttribute[] {
+  const out = new Map<string, StatedAttribute>();
+  for (const p of products) {
+    const text = `${p.title}. ${p.description ?? ""}. ${(p.tags ?? []).join(", ")}`;
+    const taken = new Set<string>();
+    for (const a of ATTRIBUTE_LEXICON) {
+      const m = a.re.exec(text);
+      if (!m || [...taken].some((t) => t.includes(a.label))) continue; // "cotone biologico" beats "cotone"
+      taken.add(a.label);
+      const sentence = text.slice(Math.max(0, text.lastIndexOf(".", m.index) + 1), text.indexOf(".", m.index + 1) > 0 ? text.indexOf(".", m.index + 1) : undefined).trim();
+      const prev = out.get(a.label);
+      out.set(a.label, prev ? { ...prev, count: prev.count + 1 } : { label: a.label, count: 1, evidence: sentence.slice(0, 200), sourceUrl: p.sourceUrl });
+    }
+  }
+  return [...out.values()].sort((a, b) => b.count - a.count).slice(0, max);
+}

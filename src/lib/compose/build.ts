@@ -6,7 +6,7 @@
 import { USS_VERSION, StoreSpec, type BrandDNA, type Collection, type ImageAsset, type Locale, type Page, type Product, type Section } from "../schema/store";
 import type { RawSignals, SourceInput } from "../input/types";
 import { getIndustry, type IndustryProfile } from "../industry/registry";
-import { buildLooks, FASHION_SUBSECTORS, SIZE_SYSTEMS } from "../fashion/engine";
+import { buildLooks, FASHION_SUBSECTORS, SIZE_SYSTEMS, observedSizes } from "../fashion/engine";
 import { decide, type CreativeDecision } from "../creative/director";
 import { placeholderSvg } from "../creative/placeholder";
 import { bundle, t } from "../i18n/strings";
@@ -103,7 +103,8 @@ export function buildCatalog(dna: BrandDNA, input: SourceInput, signals: RawSign
   if (products.length < 8) {
     const cats = industry.demoCategories;
     const need = Math.max(8, Math.min(12, maxProducts)) - products.length;
-    const sizes = fsub ? SIZE_SYSTEMS[fsub.sizeSystem].sizes : industry.features.variantsSizeColor ? SIZE_SYSTEMS.alpha.sizes : [];
+    const brandSizes = observedSizes([...(signals?.products ?? []), ...(input.manual?.products ?? []).map((x) => ({ options: x.sizes?.length ? [{ name: "taglia", values: x.sizes }] : [] }))]);
+    const sizes = brandSizes.sizes.length ? brandSizes.sizes : fsub ? SIZE_SYSTEMS[fsub.sizeSystem].sizes : industry.features.variantsSizeColor ? SIZE_SYSTEMS.alpha.sizes : [];
     for (let i = 0; i < need; i++) {
       const cat = cats[i % cats.length];
       const title = `${cat} — ${locale === "it" ? "modello" : "item"} ${Math.floor(i / cats.length) + 1}`;
@@ -165,7 +166,15 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
   const second = catCollections[1] ?? collections.find((c) => c.kind === "new") ?? collections[0];
   const looks = buildLooks(products, 3);
   const fsub = FASHION_SUBSECTORS.find((s) => s.id === dna.subsector?.value);
-  const sizeSys = fsub ? SIZE_SYSTEMS[fsub.sizeSystem] : SIZE_SYSTEMS.alpha;
+  const brandSizes = observedSizes(products.filter((p) => !p.isDemo));
+  const baseSys = SIZE_SYSTEMS[brandSizes.system ?? fsub?.sizeSystem ?? "alpha"];
+  // rows limited to the sizes the brand really sells when known; measurements stay "indicative"
+  const sizeSys = brandSizes.sizes.length
+    ? { ...baseSys, table: { ...baseSys.table, rows: baseSys.table.rows.filter((r) => brandSizes.sizes.includes(r[0].toUpperCase())).length ? baseSys.table.rows.filter((r) => brandSizes.sizes.includes(r[0].toUpperCase())) : brandSizes.sizes.map((x) => [x, ...baseSys.table.headers.slice(1).map(() => "—")]) } }
+    : baseSys;
+  const sizeNote = brandSizes.sizes.length
+    ? locale === "it" ? `Taglie in vendita rilevate dal catalogo del brand: ${brandSizes.sizes.join(", ")}. Misure indicative standard: da sostituire con quelle ufficiali.` : `Sizes found in the brand's catalogue: ${brandSizes.sizes.join(", ")}. Indicative standard measurements: replace with official ones.`
+    : locale === "it" ? "Tabella indicativa standard: da sostituire con le misure ufficiali del brand." : "Standard indicative chart: replace with the brand's official measurements.";
 
   const home: Section[] = [];
   for (const type of industry.homeSections) {
@@ -240,7 +249,7 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
     { template: "page", handle: "about", title: L("nav.about"), sections: [S("editorial-story", { eyebrow: decision.copy.story.eyebrow, heading: decision.copy.story.heading, text: decision.copy.story.text, image: ph(`${dna.name.value}-about`, L("nav.about"), "editorial").url }), S("usp-bar", { proposed: true }, industry.usps.map((u, i) => B("usp", { text: L(u) }, i)))] },
   ];
   if (industry.features.sizeGuide) {
-    pages.push({ template: "page", handle: "size-guide", title: L("ui.sizeGuide"), sections: [S("size-guide", { heading: `${L("ui.sizeGuide")} — ${sizeSys.label}`, table: JSON.stringify(sizeSys.table), note: locale === "it" ? "Tabella indicativa standard: da sostituire con le misure ufficiali del brand." : "Standard indicative chart: replace with the brand's official measurements." })] });
+    pages.push({ template: "page", handle: "size-guide", title: L("ui.sizeGuide"), sections: [S("size-guide", { heading: `${L("ui.sizeGuide")} — ${sizeSys.label}`, table: JSON.stringify(sizeSys.table), note: sizeNote })] });
   }
   return pages;
 }

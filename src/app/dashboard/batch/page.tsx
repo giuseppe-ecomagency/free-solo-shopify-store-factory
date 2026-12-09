@@ -57,11 +57,16 @@ export default async function Batch({ searchParams }: { searchParams: Promise<Re
       <div className="card">
         <h2>Batch</h2>
         <table>
-          <thead><tr><th>Nome</th><th>Stato</th><th>Job</th><th>Creato</th><th></th></tr></thead>
+          <thead><tr><th>Nome</th><th>Stato</th><th>Priorità</th><th>Job</th><th>Creato</th><th></th></tr></thead>
           <tbody>
             {batches.map((b) => (
               <tr key={s(b.id)}>
                 <td>{s(b.name)}</td><td>{s(b.status)}</td>
+                <td>
+                  <form action={batchControl} className="flex gap-1 items-center"><input type="hidden" name="batchId" value={s(b.id)} /><input type="hidden" name="op" value="priority" />
+                    <input name="priority" type="number" min={1} max={9} defaultValue={Number((b.data as { priority?: number })?.priority ?? 5)} className="!w-14" aria-label="Priorità (1 = alta)" /><button className="underline text-xs">imposta</button>
+                  </form>
+                </td>
                 <td className="text-xs">{Object.entries(jobsByBatch.get(s(b.id)) ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ")}</td>
                 <td>{fmtDate(b.created_at)}</td>
                 <td className="flex gap-1">

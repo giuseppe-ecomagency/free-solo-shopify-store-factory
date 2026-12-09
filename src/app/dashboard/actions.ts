@@ -4,13 +4,16 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { TENANT, audit, repo } from "@/lib/db";
 import { requireOperator } from "@/lib/dash";
+import { bumpSessionEpoch } from "@/lib/auth";
+import { migrateLegacyAssets } from "@/lib/assets/store";
 import { createProject, generate, latestSpec, revokePreview, rotatePreview, saveSpecVersion, type Mode } from "@/lib/pipeline";
-import { createBatch, enqueue, processQueue, regenerate, retryFailed, setBatchStatus, setSetting } from "@/lib/queue/engine";
+import { createBatch, enqueue, processQueue, regenerate, retryFailed, setBatchPriority, setBatchStatus, setSetting } from "@/lib/queue/engine";
 import { runQa } from "@/lib/qa/engine";
 import { browserAvailable } from "@/lib/runtime";
 import { approveAssets, buildSalesAssets } from "@/lib/sales/engine";
 import { importLeads, profilesFromCsv, profilesFromRadarDb, toSourceInput, type RadarProfile } from "@/lib/radar/adapter";
 import { FONT_LIBRARY } from "@/lib/creative/archetypes";
+import { EDITABLE_FIELDS, editSection } from "@/lib/editor/sections";
 import { contrast } from "@/lib/brand/color";
 import type { SourceInput } from "@/lib/input/types";
 
@@ -119,6 +122,35 @@ export async function saveEdits(form: FormData) {
   redirect(`/dashboard/projects/${pid}?saved=1${warnings.length ? `&warn=${encodeURIComponent(warnings.join(", "))}` : ""}`);
 }
 
+/** Quick edit of a single section (buttons inside the editor form use formAction). */
+export async function sectionAction(form: FormData) {
+  await requireOperator();
+  const pid = str(form, "projectId");
+  const [op, sectionId] = str(form, "sectionOp").split(":");
+  const spec = await latestSpec(pid);
+  if (!spec) throw new Error("Progetto non trovato");
+  let res;
+  try {
+    if (op === "save") {
+      const sec = spec.pages.flatMap((p) => p.sections).find((x) => x.id === sectionId);
+      const fields: Record<string, string> = {};
+      for (const k of EDITABLE_FIELDS[sec?.type ?? ""] ?? []) if (form.has(`s_${sectionId}_${k}`)) fields[k] = str(form, `s_${sectionId}_${k}`);
+      res = editSection(spec, { op, sectionId, fields });
+    } else if (op === "up" || op === "down" || op === "toggle") res = editSection(spec, { op, sectionId });
+    else if (op === "restore") {
+      const from = await latestSpec(pid, Math.max(1, spec.version - 1));
+      if (!from) throw new Error("Nessuna versione precedente");
+      res = editSection(spec, { op, sectionId, from });
+    } else throw new Error("Operazione non valida");
+  } catch (e) {
+    redirect(`/dashboard/projects/${pid}?warn=${encodeURIComponent((e as Error).message)}#sec-${sectionId}`);
+  }
+  if (res.note) await saveSpecVersion(pid, res.spec, `modifica rapida: ${res.note}`);
+  revalidatePath(`/dashboard/projects/${pid}`);
+  const w = res.warnings.join(", ");
+  redirect(`/dashboard/projects/${pid}?saved=${res.note ? 1 : 0}${w ? `&warn=${encodeURIComponent(w)}` : ""}#sec-${sectionId}`);
+}
+
 export async function regenerateProject(form: FormData) {
   await requireOperator();
   const pid = str(form, "projectId");
@@ -189,6 +221,7 @@ export async function batchControl(form: FormData) {
   const bid = str(form, "batchId");
   if (op === "pause" || op === "active" || op === "cancelled") await setBatchStatus(bid, op === "pause" ? "paused" : op);
   if (op === "retry") await retryFailed(bid || undefined);
+  if (op === "priority") await setBatchPriority(bid, num(str(form, "priority")) ?? 5);
   if (op === "work") {
     const r = await processQueue({ maxJobs: Math.min(30, num(str(form, "max")) ?? 10) });
     redirect(`/dashboard/batch?worked=${encodeURIComponent(JSON.stringify(r))}`);
@@ -248,6 +281,20 @@ export async function leadsAction(form: FormData) {
 }
 
 /* ------------------------------------------------------------ settings */
+
+export async function migrateAssetsAction() {
+  await requireOperator();
+  const res = await migrateLegacyAssets(100);
+  await audit("assets.migrate", null, res);
+  redirect(`/dashboard/settings?migrated=${res.moved}`);
+}
+
+export async function logoutEverywhereAction() {
+  await requireOperator();
+  await bumpSessionEpoch();
+  await audit("auth.logout-all", null, "");
+  redirect("/login");
+}
 
 export async function settingsAction(form: FormData) {
   await requireOperator();

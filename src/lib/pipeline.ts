@@ -3,6 +3,7 @@
  * Modes: express (deterministic, no AI) / advanced (+AI copy refinement within budget, all pages).
  * Shopify Production is a separate, human-approved step (see shopify/deploy.ts).
  */
+import { putAsset, readAsset } from "./assets/store";
 import { createHash, randomBytes } from "node:crypto";
 import { SourceInput, type RawSignals } from "./input/types";
 import { detectSourceKind } from "./input/types";
@@ -11,7 +12,7 @@ import { extractWebsite } from "./input/website";
 import { analyzeImage, decodeDataUrl, type ImageStats } from "./brand/image-analysis";
 import { buildBrandDNA } from "./brand/dna";
 import { composeStore } from "./compose/build";
-import { refineCopy } from "./ai/router";
+import { analyzeBrandImages, refineCopy } from "./ai/router";
 import { BrandDNA, StoreSpec, validateSpec } from "./schema/store";
 import { TENANT, audit, id, nowIso, repo } from "./db";
 import { BlockedUrlError } from "./security/ssrf";
@@ -61,22 +62,14 @@ export async function createProject(raw: unknown, opts: { mode?: Mode; leadRef?:
   for (const im of input.images ?? []) {
     const m = im.dataUrl.match(/^data:(image\/[a-z+]+);base64,/);
     if (!m) throw new Error("Immagine non valida");
-    const aid = id();
-    // server-side safety net: normalise to max 2000 px (the dashboard already resizes in the browser)
-    let mime = m[1], b64 = im.dataUrl.slice(m[0].length);
+    // compressed (WebP, max 2000 px), deduplicated by content and stored outside the database rows
+    let stored;
     try {
-      const sharp = (await import("sharp")).default;
-      const src = Buffer.from(b64, "base64");
-      const meta = await sharp(src).metadata();
-      if (Math.max(meta.width ?? 0, meta.height ?? 0) > 2000 || src.length > 1_500_000) {
-        b64 = (await sharp(src).rotate().resize({ width: 2000, height: 2000, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer()).toString("base64");
-        mime = "image/jpeg";
-      }
+      stored = await putAsset({ bytes: Buffer.from(im.dataUrl.slice(m[0].length), "base64"), kind: im.kind, projectId: pid, name: im.name, license: im.rightsDeclared ? "operator-uploaded" : "brand-owned-pending" });
     } catch {
       throw new Error(`Immagine non leggibile: ${im.name}`);
     }
-    await r.insert("assets", { id: aid, tenant_id: TENANT(), project_id: pid, kind: im.kind, mime, b64, license: im.rightsDeclared ? "operator-uploaded" : "brand-owned-pending", name: im.name, created_at: nowIso() });
-    images.push({ ...im, id: aid });
+    images.push({ ...im, id: stored.id });
   }
   await r.insert("projects", {
     id: pid, tenant_id: TENANT(), name: input.manual?.name || input.name || input.url || "Nuovo progetto", status: "created",
@@ -91,8 +84,8 @@ async function hydrateImages(input: SourceInput) {
   const out = [];
   for (const im of input.images ?? []) {
     if (im.dataUrl.startsWith("asset:")) {
-      const a = await repo().get("assets", { id: im.dataUrl.slice(6), tenant_id: TENANT() });
-      if (a) out.push({ ...im, dataUrl: `data:${a.mime};base64,${a.b64}` });
+      const a = await readAsset(im.dataUrl.slice(6), TENANT());
+      if (a) out.push({ ...im, dataUrl: `data:${a.mime};base64,${a.bytes.toString("base64")}` });
     } else out.push(im);
   }
   return out;
@@ -145,6 +138,21 @@ export async function generate(projectId: string, mode: Mode = "express", overri
     const prevVersion = Number(project.dna_version ?? 0);
     const dna = buildBrandDNA({ input, signals, imageStats, previousVersion: prevVersion });
     assetUrlRewrite(input, dna);
+
+    // 3b. advanced: AI visual analysis of the brand imagery (inferred, never facts; fallback = deterministic)
+    if (mode === "advanced" && input.images?.length) {
+      const imgs = input.images.slice(0, 6).flatMap((im) => {
+        const m = im.dataUrl.match(/^data:(image\/[a-z+]+);base64,(.+)$/);
+        return m ? [{ mime: m[1], bytes: Buffer.from(m[2], "base64"), kind: im.kind }] : [];
+      });
+      const v = await analyzeBrandImages({ brand: dna.name.value, locale: dna.language.value, images: imgs, projectId });
+      if (v.ok) {
+        const prov = { kind: "inferred" as const, source: `ai:${v.provider}/${v.model}`, confidence: 0.5, evidence: v.value.photography.slice(0, 300), at: nowIso() };
+        dna.visualStyle = { value: [...new Set([...(dna.visualStyle?.value ?? []), ...v.value.visualStyle])].slice(0, 8), prov };
+        for (const sig of v.value.brandSignals.slice(0, 3)) dna.distinctive.push({ value: sig, prov });
+        dna.warnings.push(`Analisi visiva AI (${v.provider}): stile e segni distintivi sono deduzioni da verificare.`);
+      } else if (v.attempts.length) dna.warnings.push(`Analisi visiva AI non eseguita: ${v.attempts.map((a) => `${a.provider} ${a.outcome}`).join("; ").slice(0, 240)}`);
+    }
     timings.dna = Date.now() - t0;
 
     // 4. compose

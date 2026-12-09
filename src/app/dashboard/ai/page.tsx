@@ -1,5 +1,5 @@
 import { TENANT, repo } from "@/lib/db";
-import { PROVIDERS, availableProviders, dailyBudget, spentToday } from "@/lib/ai/router";
+import { PROVIDERS, availableProviders, dailyBudget, freeTierStatus, operatorRegion, spentToday } from "@/lib/ai/router";
 import { fmtDate, s } from "@/lib/dash";
 
 export default async function Ai() {
@@ -15,15 +15,17 @@ export default async function Ai() {
         <div className="card"><div className="muted">Spesa oggi</div><div className="text-2xl font-semibold">{spent.toFixed(4)} €</div></div>
         <div className="card"><div className="muted">Spesa mese (ultime 100 voci)</div><div className="text-2xl font-semibold">{monthTotal.toFixed(4)} €</div></div>
       </div>
-      <p className="muted max-w-3xl">Il router sceglie prima i fornitori gratuiti o locali, poi quelli a pagamento solo se la stima rientra nel budget residuo. Con budget 0 € nessuna chiamata a pagamento è possibile: si usano regole deterministiche. Le chiavi si configurano solo come variabili d’ambiente (mai nel database). Prezzi per milione di token: stime da verificare (COSTS.md).</p>
+      <p className="muted max-w-3xl">Il router prova prima i fornitori locali e i piani gratuiti confermati (AI_FREE_TIER_ACK), poi quelli a pagamento solo se la stima rientra nel budget residuo; se uno fallisce o supera i limiti passa al successivo, e in ultima istanza usa le regole deterministiche. Con budget 0 € nessuna chiamata a pagamento è possibile. Regione dell’operatore: <b>{operatorRegion()}</b> (i piani gratuiti vietati in questa regione dai termini del fornitore sono esclusi). Le chiavi si configurano solo come variabili d’ambiente (mai nel database). Prezzi: stime da verificare (COSTS.md).</p>
       <div className="card">
         <table>
-          <thead><tr><th>Fornitore</th><th>Modello</th><th>Compiti</th><th>Gratuito/locale</th><th>€/M token in/out</th><th>Stato</th></tr></thead>
+          <thead><tr><th>Fornitore</th><th>Modello</th><th>Compiti</th><th>Tipo</th><th>Uso a costo zero</th><th>€/M token in/out</th><th>Stato</th></tr></thead>
           <tbody>
             {PROVIDERS.map((p) => (
               <tr key={p.id}>
                 <td>{p.label}</td><td>{p.model || <span className="muted">da configurare</span>}</td><td>{p.tasks.join(", ")}</td>
-                <td>{p.local ? "locale" : p.freeTier ? "free tier" : "a pagamento"}</td><td>{p.costIn} / {p.costOut}</td>
+                <td>{p.billing === "local" ? "locale" : p.billing === "free-tier" ? "piano gratuito" : "a pagamento"}</td>
+                <td className="text-xs">{freeTierStatus(p).ok ? <span className="badge k-verified">sì</span> : <span className="muted">{freeTierStatus(p).reason}</span>}</td>
+                <td>{p.costIn} / {p.costOut}</td>
                 <td>{avail.has(p.id) ? <span className="badge k-verified">attivo</span> : <span className="badge muted">{p.envKey ? `manca ${p.envKey}` : "—"}</span>}</td>
               </tr>
             ))}

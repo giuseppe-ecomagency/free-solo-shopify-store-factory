@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
+const sharp = require("sharp");
 
 const B = (process.env.APP_URL || "https://free-solo-store-factory.vercel.app").replace(/\/$/, "");
 const OUT = process.argv[2] || "artifacts/online";
@@ -18,8 +19,9 @@ const step = async (name, fn) => {
 };
 const assert = (c, m) => { if (!c) throw new Error(m); };
 
-function sign(user, ttlH = 2) {
-  const payload = `${user}.${Date.now() + ttlH * 3600_000}`;
+// Session format user.exp.epoch (epoch = SESSION_EPOCH, 0 unless "Esci da tutti i dispositivi" was used)
+function sign(user, ttlH = 2, legacy = false) {
+  const payload = legacy ? `${user}.${Date.now() + ttlH * 3600_000}` : `${user}.${Date.now() + ttlH * 3600_000}.${process.env.SESSION_EPOCH || 0}`;
   const sig = crypto.createHmac("sha256", process.env.SESSION_SECRET).update(payload).digest("base64url");
   return `${Buffer.from(payload).toString("base64url")}.${sig}`;
 }
@@ -39,6 +41,20 @@ await step("protezione: /api/worker e /api/handoff senza credenziali → 401", a
   const a = await anon.request.get(B + "/api/worker"), b = await anon.request.get(B + "/api/handoff");
   assert(a.status() === 401 && b.status() === 401, `${a.status()} ${b.status()}`); return "401 / 401";
 });
+await step("sicurezza: header (CSP frame-ancestors, referrer, permissions)", async () => {
+  const r = await anon.request.get(B + "/login"); const h = r.headers();
+  assert(/frame-ancestors 'self'/.test(h["content-security-policy"] || ""), "CSP mancante");
+  assert(h["referrer-policy"] && h["permissions-policy"] && h["x-content-type-options"] === "nosniff", "header mancanti");
+  return "ok";
+});
+await step("sicurezza: token di sessione vecchio formato rifiutato", async () => {
+  const c = await browser.newContext(); await c.addCookies([{ name: "fs_session", value: sign("admin", 2, true), domain: new URL(B).hostname, path: "/", httpOnly: true, secure: true, sameSite: "Lax" }]);
+  const p = await c.newPage(); await p.goto(B + "/dashboard"); const u = p.url(); await c.close(); assert(/\/login/.test(u), "accettato: " + u); return "→ login";
+});
+await step("API Client Radar: senza token configurato → 503, token errato → 401/503", async () => {
+  const r = await anon.request.post(B + "/api/radar", { headers: { authorization: "Bearer prova-token-sbagliato" }, data: { profiles: [] } });
+  assert([401, 503].includes(r.status()), "HTTP " + r.status()); return "HTTP " + r.status();
+});
 await step("login con password sbagliata rifiutato", async () => {
   const p = await anon.newPage(); await p.goto(B + "/login");
   await p.getByLabel("Password").fill("password-sbagliata-di-prova"); await p.getByRole("button", { name: "Accedi" }).click();
@@ -54,12 +70,41 @@ await step("generazione anteprima (settore food, dati inventati)", async () => {
   await page.getByLabel("Descrizione (testo del brand, bio)").fill("Olio extravergine, conserve e pasta artigianale. Box regalo.");
   await page.getByLabel("Colori del brand (hex, separati da virgola)").fill("#556b2f");
   await page.locator('textarea[name="products"]').fill("Olio extravergine 750 ml | 16.5 | Dispensa\nBox regalo Sapori | 49 | Box regalo\nPasta trafilata al bronzo | | Dispensa");
+  // synthetic test image (generated here, not a real brand asset): verifies upload → compression → storage
+  const png = await sharp({ create: { width: 2400, height: 3000, channels: 3, background: "#e9e2d0" } }).composite([{ input: { create: { width: 1200, height: 1600, channels: 3, background: "#556b2f" } }, left: 600, top: 700 }]).png().toBuffer();
+  await page.locator('input[name="images"]').setInputFiles({ name: "prova-prodotto.png", mimeType: "image/png", buffer: png });
+  await page.locator('select[name="imageKind"]').selectOption("product");
+  await page.locator('input[name="rights"]').check();
+  await page.locator('select[name="assetPolicy"]').selectOption("brand-owned-demo");
   const t0 = Date.now();
   await page.getByRole("button", { name: "Genera anteprima" }).click();
   await page.waitForURL(/\/dashboard\/projects\/[0-9a-f-]{36}/, { timeout: 90000 });
   projectUrl = page.url(); previewPath = (await page.locator("section code").first().textContent()).trim();
   await page.screenshot({ path: `${OUT}/progetto.png`, fullPage: true });
   return `${Date.now() - t0}ms, link ${previewPath.slice(0, 12)}…`;
+});
+await step("archivio immagini: asset compresso, ETag e 304 (Supabase Storage)", async () => {
+  const p = await ctx.newPage(); await p.goto(B + previewPath);
+  const src = await p.evaluate(() => [...document.querySelectorAll("img")].map((i) => i.getAttribute("src")).find((x) => /\/api\/assets\/[0-9a-f-]{36}/.test(x || "")));
+  await p.close(); assert(src, "nessuna immagine caricata nell'anteprima");
+  const url = new URL(src, B).toString();
+  const a = await anon.request.get(url); assert(a.status() === 200, "HTTP " + a.status());
+  const h = a.headers(); const body = await a.body();
+  assert(h.etag && /immutable/.test(h["cache-control"] || ""), "cache header mancanti");
+  const b = await anon.request.get(url, { headers: { "if-none-match": h.etag } }); assert(b.status() === 304, "revalidation HTTP " + b.status());
+  const meta = await sharp(body).metadata();
+  return `${h["content-type"]} ${body.length}B ${meta.width}x${meta.height} (origine 2400x3000 PNG), 304 ok`;
+});
+await step("modifica rapida di una sezione (hero) → anteprima aggiornata", async () => {
+  await page.goto(projectUrl);
+  const heroInput = page.locator('input[name$="_heading"]').first();
+  const nuovo = "Titolo modificato dalla prova online";
+  await heroInput.fill(nuovo);
+  const id = (await heroInput.getAttribute("name")).replace(/^s_/, "").replace(/_heading$/, "");
+  await page.locator(`button[value="save:${id}"]`).click();
+  await page.waitForURL(/saved=1/, { timeout: 30000 });
+  const r = await anon.request.get(B + previewPath); const html = await r.text();
+  assert(html.includes(nuovo), "titolo non presente nell'anteprima"); return "ok";
 });
 for (const vp of [{ n: "desktop", w: 1440, h: 900 }, { n: "mobile", w: 390, h: 844, m: true }]) {
   await step(`anteprima ${vp.n}: home, collezione, prodotto, carrello senza checkout, noindex`, async () => {

@@ -6,7 +6,7 @@
  */
 import { BrandDNA, type Fact, type ImageAsset, type Locale, type Provenance } from "../schema/store";
 import { classifyIndustry } from "../industry/classify";
-import { detectFashionSubsector } from "../fashion/engine";
+import { detectFashionSubsector, statedAttributes } from "../fashion/engine";
 import type { RawSignals, SourceInput } from "../input/types";
 import { handleFromSocialUrl } from "../input/types";
 import { cleanText, safeDisplayText } from "../security/sanitize";
@@ -144,7 +144,24 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
     const portrait = shots.filter((s) => s.stats.orientation === "portrait").length;
     if (portrait > shots.length / 2) vis.push("formato verticale (social-first)");
   }
-  const visualStyle = F(vis, P("inferred", "rule:visual-analysis", shots.length ? 0.55 : 0.35));
+  // product photos: dominant format and background drive card ratio and product styling
+  const prods = ctx.imageStats?.filter((i) => i.kind === "product" || i.kind === "catalog") ?? [];
+  let imagery: Fact<{ productOrientation?: "portrait" | "square" | "landscape"; background?: "plain-light" | "plain-dark" | "scene" | "mixed"; sample: number }> | undefined;
+  if (prods.length) {
+    const majority = <T extends string>(xs: T[]) => {
+      const c = new Map<T, number>();
+      for (const x of xs) c.set(x, (c.get(x) ?? 0) + 1);
+      const [top, n] = [...c.entries()].sort((a, b) => b[1] - a[1])[0];
+      return n / xs.length >= 0.6 ? top : undefined;
+    };
+    const orient = majority(prods.map((p) => p.stats.orientation));
+    const bg = majority(prods.map((p) => p.stats.background)) ?? (prods.length > 1 ? "mixed" : undefined);
+    imagery = F({ productOrientation: orient, background: bg, sample: prods.length }, P("inferred", "rule:product-photos", Math.min(0.85, 0.45 + prods.length * 0.1), `${prods.length} foto prodotto analizzate`));
+    if (bg === "plain-light") vis.push("packshot su fondo chiaro");
+    else if (bg === "plain-dark") vis.push("packshot su fondo scuro");
+    else if (bg === "scene") vis.push("prodotti ambientati");
+  }
+  const visualStyle = F(vis, P("inferred", "rule:visual-analysis", shots.length || prods.length ? 0.55 : 0.35));
 
   // ---------- e-commerce status
   let hasEcommerce: Fact<"yes" | "no" | "unknown">;
@@ -166,6 +183,9 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
   const distinctive: Fact<string>[] = [];
   if (signals?.description) distinctive.push(F(safeDisplayText(signals.description, 300), P("verified", src, 0.8, "meta description")));
   if (m.description) distinctive.push(F(safeDisplayText(m.description, 300), P("verified", "manual", 0.9)));
+  // materials / origin / certifications literally stated on the brand's own products (any sector)
+  const stated = statedAttributes([...(signals?.products ?? []), ...(m.products ?? []).map((x) => ({ title: x.title, description: x.description, sourceUrl: "manual" }))]);
+  for (const a of stated) distinctive.push(F(a.label, P("verified", a.sourceUrl ?? src, 0.75, `${a.count} prodotti — “${a.evidence}”`)));
 
   const socials = [...(m.socials ?? []), ...(signals?.socials.map((s) => s.url) ?? []), ...(input.url && input.kind !== "website" ? [input.url] : [])]
     .filter((u, i, a) => a.indexOf(u) === i).slice(0, 8)
@@ -197,6 +217,7 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
     priceRange,
     toneOfVoice,
     visualStyle,
+    imagery,
     targetAudience: fs ? F(`Clienti interessati a ${fs.label.toLowerCase()}${positioning ? `, fascia ${positioning.value}` : ""}`, P("inferred", "rule:target", 0.35)) : undefined,
     distinctive,
     opportunities: opp,

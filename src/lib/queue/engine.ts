@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { TENANT, audit, id, nowIso, repo, type Repo } from "../db";
 import { createProject, generate, type Mode } from "../pipeline";
 import { SourceInput } from "../input/types";
-import { dailyBudget, estimateCost, selectProvider, spentToday } from "../ai/router";
+import { dailyBudget, estimateCost, isZeroCost, selectProvider, spentToday } from "../ai/router";
 
 export type JobType = "generate" | "qa" | "sales";
 
@@ -41,7 +41,7 @@ export async function enqueue(type: JobType, payload: Record<string, unknown>, o
 export async function createBatch(name: string, inputs: unknown[], opts: { mode?: Mode; priority?: number } = {}) {
   const r = repo();
   const batchId = id();
-  await r.insert("batches", { id: batchId, tenant_id: TENANT(), name: name.slice(0, 120), status: "active", total: 0, data: { mode: opts.mode ?? "express" }, created_at: nowIso() });
+  await r.insert("batches", { id: batchId, tenant_id: TENANT(), name: name.slice(0, 120), status: "active", total: 0, data: { mode: opts.mode ?? "express", priority: opts.priority ?? 5 }, created_at: nowIso() });
   let created = 0, duplicates = 0;
   const invalid: { index: number; error: string }[] = [];
   for (const [i, raw] of inputs.entries()) {
@@ -68,6 +68,18 @@ export async function setBatchStatus(batchId: string, status: "active" | "paused
 }
 
 /** Selective regeneration: new jobs with a fresh idempotency key. */
+/** Change the priority of a batch: applies to its jobs still waiting in the queue. */
+export async function setBatchPriority(batchId: string, priority: number) {
+  const pr = Math.max(1, Math.min(9, Math.round(priority)));
+  const r = repo();
+  const b = await r.get("batches", { id: batchId, tenant_id: TENANT() });
+  if (!b) throw new Error("Batch non trovato");
+  const n = await r.update("jobs", { batch_id: batchId, tenant_id: TENANT(), status: "queued" }, { priority: pr });
+  await r.update("batches", { id: batchId }, { data: { ...(b.data as object), priority: pr } });
+  await audit("batch.priority", batchId, { priority: pr, jobs: n });
+  return n;
+}
+
 export async function regenerate(projectIds: string[], mode: Mode = "express", archetype?: string) {
   const stamp = Date.now();
   const out = [];
@@ -116,7 +128,7 @@ export async function generationsToday(r: Repo = repo()) {
 /** Cost/time estimate before launching a batch (shown in the dashboard). */
 export async function estimateBatch(n: number, mode: Mode) {
   const sel = await selectProvider("copy", { estIn: 1500, estOut: 400 });
-  const perAi = mode === "advanced" ? (sel.provider.freeTier || sel.provider.local ? 0 : estimateCost(sel.provider, 1500, 400)) : 0;
+  const perAi = mode === "advanced" ? (isZeroCost(sel.provider) ? 0 : estimateCost(sel.provider, 1500, 400)) : 0;
   return {
     jobs: n,
     provider: mode === "advanced" ? sel.provider.id : "deterministic",
@@ -150,14 +162,14 @@ const handlers: Record<string, Handler> = {
     const res = await generate(pid, p.mode ?? "express", { archetype: p.archetype });
     await repo().update("jobs", { id: job.id }, { project_id: pid });
     // chain QA and sales assets (idempotent per spec version)
-    await enqueue("qa", { projectId: pid, specVersion: res.specVersion }, { priority: 6, idempotencyKey: `qa:${pid}:${res.specVersion}`, batchId: job.batch_id as string | undefined });
+    await enqueue("qa", { projectId: pid, specVersion: res.specVersion }, { priority: Math.min(9, Number(job.priority ?? 5) + 1), idempotencyKey: `qa:${pid}:${res.specVersion}`, batchId: job.batch_id as string | undefined });
     return res;
   },
   async qa(job) {
     const { runQa } = await import("../qa/engine");
     const p = job.payload as { projectId: string; specVersion?: number };
     const report = await runQa(p.projectId, { screenshots: process.env.QA_SCREENSHOTS !== "0" });
-    if (report.passed) await enqueue("sales", { projectId: p.projectId, specVersion: report.specVersion }, { priority: 7, idempotencyKey: `sales:${p.projectId}:${report.specVersion}`, batchId: job.batch_id as string | undefined });
+    if (report.passed) await enqueue("sales", { projectId: p.projectId, specVersion: report.specVersion }, { priority: Math.min(9, Number(job.priority ?? 6) + 1), idempotencyKey: `sales:${p.projectId}:${report.specVersion}`, batchId: job.batch_id as string | undefined });
     else if (report.autoRegenerate && Number(job.attempts) <= 1) await regenerate([p.projectId], "express", report.suggestedArchetype);
     return { score: report.score, passed: report.passed };
   },

@@ -6,7 +6,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <h1 className="text-xl font-semibold">Free Solo · Store Factory</h1>
         <input type="hidden" name="next" value={next ?? "/dashboard"} />
         <label className="grid gap-1 text-sm">Password<input name="password" type="password" required autoFocus className="border rounded-md px-3 py-2" /></label>
-        {error ? <p className="text-sm text-red-700">Password errata.</p> : null}
+        {error === "locked" ? <p className="text-sm text-red-700">Troppi tentativi: accesso bloccato per 15 minuti.</p> : error ? <p className="text-sm text-red-700">Password errata.</p> : null}
         <button className="bg-neutral-900 text-white rounded-md py-2">Accedi</button>
       </form>
     </main>

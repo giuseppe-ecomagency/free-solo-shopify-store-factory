@@ -6,6 +6,7 @@
  *  - sender identified, source of data declared, opt-out sentence always present;
  *  - prices only from the operator's price list; nothing is ever sent automatically (status = bozza).
  */
+import { putAsset, readAsset } from "../assets/store";
 import sharp from "sharp";
 import type { BrandDNA, StoreSpec } from "../schema/store";
 import { TENANT, audit, id, nowIso, repo } from "../db";
@@ -135,11 +136,10 @@ export async function buildSalesAssets(projectId: string): Promise<SalesAssets> 
   const dHome = screenshots.find((s) => s.viewport === "desktop" && s.name === "home");
   const mHome = screenshots.find((s) => s.viewport === "mobile" && s.name === "home");
   if (dHome && mHome) {
-    const [a, b] = await Promise.all([r.get("assets", { id: dHome.assetId }), r.get("assets", { id: mHome.assetId })]);
+    const [a, b] = await Promise.all([readAsset(dHome.assetId), readAsset(mHome.assetId)]);
     if (a && b) {
-      const buf = await mockup(Buffer.from(a.b64 as string, "base64"), Buffer.from(b.b64 as string, "base64"), spec.tokens.colors.surface);
-      mockupAssetId = id();
-      await r.insert("assets", { id: mockupAssetId, tenant_id: TENANT(), project_id: projectId, kind: "mockup", mime: "image/jpeg", b64: buf.toString("base64"), license: "operator-uploaded", name: "mockup.jpg", created_at: nowIso() });
+      const buf = await mockup(a.bytes, b.bytes, spec.tokens.colors.surface);
+      mockupAssetId = (await putAsset({ bytes: buf, kind: "mockup", projectId, license: "operator-uploaded", name: "mockup", maxSide: 3000 })).id;
     }
   }
   const obs = observationsFrom(dna, spec);
