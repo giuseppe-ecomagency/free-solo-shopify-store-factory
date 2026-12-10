@@ -2,13 +2,13 @@
 
 | Integrazione | Stato | Dettagli |
 |---|---|---|
-| **Client Radar** (`client-radar-ai`) | Implementato, testato con CSV di prova; **nessuna modifica al progetto Radar** | Ingresso: export profili CSV (`;`, UTF-8 BOM, colonne `profiles.EXPORT_COLUMNS`) o lettura di `radar.db` in sola lettura (`RADAR_DB_PATH`), che rispetta la tabella opposizioni. Uscita: `/api/handoff` produce un CSV con le intestazioni del modello di importazione del Radar (`nome;fonte;sito;piva;email;telefono;comune;provincia;regione;problema;servizio;data_pubblicazione`) più anteprima, bozza messaggio e stato. L'invio resta al Radar, che applica il suo Compliance Engine |
-| **Outreach / CRM Free Solo** | Tramite Client Radar | La Factory non invia messaggi: approva materiali e li consegna |
-| **Shopify** (tema) | Compilatore testato con Theme Check | Upload reale non eseguito. `npm run shopify:push` usa la Shopify CLI ufficiale con `theme push --unpublished --theme <nome>` dopo l'approvazione registrata in dashboard; mai `--publish` |
-| **Shopify** (prodotti) | CSV prodotti e metafield | Importazione manuale da Admin → Prodotti → Importa; prodotti senza prezzo documentato in stato `draft` |
-| **Supabase** | Migrazione scritta, non eseguita | Attivazione: impostare `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`; applicare `supabase/migrations/20261208000000_store_factory.sql` |
-| **Fornitori AI** | Router implementato; nessuno provato | Ollama (solo locale), Gemini, Qwen-VL (DashScope), endpoint OpenAI-compatibile (modelli open source), Anthropic (modello da `ANTHROPIC_MODEL`), OpenAI. Attivi solo con chiave + modello + budget |
-| **Playwright** | Testato | QA con browser e test E2E |
-| **GitHub Actions** | File pronti, non eseguiti | `ci.yml` (test, Theme Check, build, E2E); `worker.yml` disattivato finché `WORKER_ENABLED=true` |
-| **Instagram, Facebook, TikTok, Google Business Profile** | Non connessi | Nessuna lettura automatica (niente scraping, login o aggiramento limiti). Fallback: screenshot e dati inseriti dall'operatore. Integrazione futura solo con API ufficiali e permessi del titolare |
-| **Dawn** | Non usato come base | Il tema è generato da una libreria propria di sezioni OS 2.0 (stesse classi CSS dell'anteprima) per mantenere parità e controllo; struttura compatibile con le convenzioni Dawn |
+| **Client Radar** (`client-radar-ai`) | Implementato e testato con profili di prova; **nessuna modifica al progetto Radar** | 1) File: export CSV dei profili o `radar.db` in sola lettura (`RADAR_DB_PATH`, solo locale). 2) **API** `POST /api/radar` con `Authorization: Bearer <RADAR_API_TOKEN>`: corpo `{"profiles":[...], "generate": true, "mode": "express"}` (max 200 profili). Valida, deduplica (chiave piattaforma+utente/URL), assegna il punteggio e, se `generate`, mette in coda le anteprime con priorità dal punteggio (≥70 → 1, ≥55 → 2, ≥40 → 4; sotto `radar_auto_min_score`, predefinito 40, nessuna generazione; esclusi i lead "non contattare"). 3) `GET /api/radar`: anteprime approvate con link, osservazioni e bozza messaggio (stato "bozza da approvare"). CSV di consegna in `/api/handoff` (dashboard). L'invio resta al Radar |
+| **Outreach / CRM Free Solo** | Tramite Client Radar | La Factory non invia messaggi |
+| **Shopify** (tema) | Compilatore testato con Theme Check | `npm run shopify:push` carica il tema come **non pubblicato** dopo l'approvazione registrata; mai `--publish`. Upload reale non ancora eseguito |
+| **Shopify** (confronto visivo) | Implementato; provato solo lo strumento | `npm run shopify:compare -- --preview <link anteprima> --shopify "<url anteprima tema>"` → screenshot desktop/mobile, % di pixel diversi, zone con più differenze, immagine affiancata (anteprima / differenze / Shopify). Sola lettura |
+| **Shopify** (prodotti) | CSV prodotti e metafield | Importazione manuale; prodotti senza prezzo documentato in `draft` |
+| **Supabase** | Attivo | Database, coda (`claim_jobs`), bucket privato `assets` per le immagini |
+| **Fornitori AI** | Router con fallback; nessuno attivo | Vedi COSTS.md. Gemini: variabile `GEMINI_API_KEY`, ma piano gratuito non consentito nello SEE |
+| **Playwright** | Testato | QA con browser, E2E, confronto Shopify |
+| **GitHub Actions** | CI verde; worker mai eseguito | `worker.yml` richiede la variabile `WORKER_ENABLED=true` e `APP_BASE_URL`, e i segreti `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` |
+| **Instagram, Facebook, TikTok, Google Business Profile** | Non connessi | Nessuno scraping; solo dati e screenshot inseriti dall'operatore |

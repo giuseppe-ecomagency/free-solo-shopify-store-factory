@@ -36,14 +36,19 @@ Database: SQLite in `.data/factory.db`, creato automaticamente.
 | `npm run e2e` | test nel browser (Playwright): richiede `npm run build` prima |
 | `npm run worker` / `npm run worker:loop` | esegue la coda di produzione in serie |
 | `npm run shopify:push -- --project <id> --store <nome>.myshopify.com` | carica il tema approvato come tema **non pubblicato** (richiede approvazione e Shopify CLI) |
+| `npm run shopify:compare -- --preview <link anteprima> --shopify "<url anteprima tema>"` | confronto visivo anteprima ↔ tema renderizzato da Shopify (sola lettura) |
+| `node scripts/online-smoke.mjs <cartella>` | prova online completa (richiede `SESSION_SECRET` e `CRON_SECRET` nell'ambiente, mai stampati) |
 
 ## Flusso di lavoro
 
-1. **Lead e CRM**: importa l'export CSV del Client Radar (o `radar.db` in sola lettura) → punteggio euristico configurabile.
+1. **Lead e CRM**: importa l'export CSV del Client Radar (o `radar.db` in sola lettura) oppure ricevili via API `/api/radar` → punteggio euristico configurabile, priorità in coda.
 2. **Genera store** (singolo) o **Produzione in serie** (batch, coda, deduplica).
-3. **Progetto**: Brand DNA con fonte di ogni dato, editor (colori, font, sezioni, testi) senza rigenerare, link condivisibile.
-4. **Controllo qualità**: punteggio, screenshot desktop/mobile, blocco sotto soglia.
+3. **Progetto**: Brand DNA con fonte di ogni dato, editor (colori, font, sezioni, testi) senza rigenerare, modifiche rapide per singola sezione, link condivisibile.
+4. **Controllo qualità**: punteggio, screenshot desktop/mobile, coerenza con il brand, somiglianza con le altre anteprime, blocco sotto soglia.
 5. **Materiali di vendita**: osservazioni verificabili, messaggio in bozza (mittente, fonte, opposizione), proposta dal tuo listino, mockup. Approvazione con nota; **nessun invio automatico**. CSV di consegna nel formato di importazione del Client Radar.
 6. **Produzione Shopify**: approvazione umana per versione e store → push del tema non pubblicato nello store di trasferimento.
 
 Configurazione: copia `.env.example` in `.env.local`. Tutti i brand nei test sono **inventati**.
+
+## Operazioni manuali indispensabili
+Elencate con i passaggi in [STATO.md](STATO.md) e nel resoconto della sessione: avvio del worker GitHub, sostituzione della password e rotazione dei segreti, conferma del piano Vercel, materiale reale autorizzato, store di sviluppo Shopify, token per l'API Radar.

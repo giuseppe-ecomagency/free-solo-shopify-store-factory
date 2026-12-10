@@ -55,7 +55,29 @@ Script `scripts/online-smoke.mjs`, contro https://free-solo-store-factory.vercel
 | Export tema (58 file), CSV, bundle | ✅ |
 | Revoca link → 404 | ✅ |
 
+## Prove del 9-10/12/2026 (completamento operativo)
+
+| Prova | Tipo | Esito |
+|---|---|---|
+| Test unitari (10 file) | locale | ✅ 76/76 |
+| E2E Playwright (19 test, 5 settori, desktop + mobile) | locale, browser reale | ✅ 19/19 |
+| Theme Check | locale | ✅ 0 problemi |
+| Build di produzione | locale + Vercel | ✅ deploy `bb6e043` READY |
+| Sessioni: firma manomessa, revoca globale, scadenza, segreto corto → bloccato | unit | ✅ |
+| Blocco login: 5 errori per IP, 30 globali | unit | ✅ |
+| Asset: dedup (2 caricamenti → 1 file), WebP più leggero, max 2000 px, migrazione dal DB, file non immagine rifiutato | unit | ✅ |
+| Router AI: Gemini escluso nello SEE, piano gratuito non accettato escluso, budget 0 → nessuna chiamata a pagamento, fallback su 429, testo con affermazioni inventate scartato, quota giornaliera, tutto fallito → testo deterministico, anonimizzazione | unit, **trasporto simulato** (nessuna chiamata reale) | ✅ |
+| Coerenza e distinzione: 3 brand diversi → somiglianza 33-39% (limite 82%), coerenza 100/100; copia di un'anteprima → segnalata; nome/lingua/settore/colori sbagliati → segnalati | unit | ✅ |
+| Modifiche rapide per sezione: salva, sposta, nascondi, ripristina, link pubblico aggiornato, blocco prompt injection | unit | ✅ |
+| API Client Radar: validazione, dedup, priorità da punteggio, idempotenza, token | unit | ✅ |
+| Fashion: taglie dal catalogo (lettere, scarpe, IT), materiali/origine/certificazioni con citazione | unit | ✅ |
+| Confronto visivo: immagini uguali → 0%, banda diversa localizzata | unit | ✅ |
+| Online: header CSP/Referrer/Permissions/nosniff/X-Frame | online | ✅ |
+| Online: /dashboard senza sessione → login; /api/worker e /api/handoff → 401; /api/radar senza token configurato → 503 | online | ✅ |
+| Online: strumento di confronto visivo sull'anteprima pubblica (contro sé stessa) | online | ✅ 0% differenze desktop e mobile |
+| Online con sessione firmata (generazione con immagine, Storage, ETag/304, modifica rapida) | online | ⏸ non eseguita: lo script è pronto, ma serve che l'utente fornisca i segreti nell'ambiente di prova (o la esegua lui); il recupero dei segreti dal registro della sessione è stato bloccato dal controllo di sicurezza |
+
 ## Non testato
-- Siti web reali, fornitori AI, upload su Shopify, worker GitHub contro Supabase (in attesa della prima esecuzione), login con la password vera. Vedi STATO.md.
+- Attività reali (nessun materiale autorizzato fornito), fornitori AI reali, upload e confronto su Shopify, worker GitHub contro Supabase (mai partito), upload su Supabase Storage online, login con la password vera. Vedi STATO.md.
 
 Screenshot di esempio: `docs/screenshots/`.

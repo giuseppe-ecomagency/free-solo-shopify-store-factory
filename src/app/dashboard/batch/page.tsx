@@ -7,10 +7,11 @@ export default async function Batch({ searchParams }: { searchParams: Promise<Re
   const sp = await searchParams;
   const r = repo();
   const t = TENANT();
-  const [batches, stats, paused, est10, est100] = await Promise.all([
+  const [batches, stats, paused, hb, est10, est100] = await Promise.all([
     r.list("batches", { where: { tenant_id: t }, order: "created_at desc", limit: 30 }),
     queueStats(),
     getSetting("queue_paused", false),
+    getSetting<{ at: string; host: string; browser: boolean; claimed: number; done: number; failed: number } | null>("worker_heartbeat", null),
     estimateBatch(10, "express"),
     estimateBatch(100, "advanced"),
   ]);
@@ -38,6 +39,9 @@ export default async function Batch({ searchParams }: { searchParams: Promise<Re
         </form>
         <form action={batchControl}><input type="hidden" name="op" value={paused ? "globalResume" : "globalPause"} /><button className={`btn ${paused ? "" : "btn-ghost"}`}>{paused ? "Riprendi coda" : "Pausa globale"}</button></form>
         <form action={batchControl}><input type="hidden" name="op" value="retry" /><button className="btn btn-ghost">Riprova tutti i falliti</button></form>
+        <p className={hb ? "text-sm" : "text-sm text-amber-800"}>
+          {hb ? <>Worker con browser: ultima esecuzione {fmtDate(hb.at)} ({hb.host}, browser {hb.browser ? "sì" : "no"}; presi {hb.claimed}, completati {hb.done}, falliti {hb.failed})</> : <>Il worker con browser (QA e screenshot) non è mai stato eseguito su questo database.</>}
+        </p>
         <p className="muted">In cloud il worker è avviato dalla pianificazione (/api/worker); localmente con questo pulsante o <code>npm run worker</code>.</p>
       </div>
       <form action={batchAction} className="card grid gap-3">

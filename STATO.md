@@ -1,48 +1,54 @@
-# Stato del progetto — 8 dicembre 2026
+# Stato del progetto — 10 dicembre 2026
 
-Repository: https://github.com/giuseppe-ecomagency/free-solo-shopify-store-factory (privato).
-Font Shopify: 20/20 famiglie verificate sulla documentazione ufficiale.
+Repository: https://github.com/giuseppe-ecomagency/free-solo-shopify-store-factory (privato) · App: https://free-solo-store-factory.vercel.app (Vercel, regione fra1) · Database: Supabase `free-solo-store-factory` (eu-central-1).
 
-Legenda: **Implementato** (codice presente) · **Testato** (test automatici superati) · **Deployato** · **Funzionante con dati reali** · **Simulato** · **Bloccato da credenziali/autorizzazioni** · **Non ancora implementato**.
+Legenda: **Implementato** (codice presente) · **Testato** (test automatici superati) · **Deployato** · **Dati reali** (provato con un'attività reale autorizzata) · **Simulato** · **Bloccato** · **Non implementato**.
+Ultimo controllo completo il 9-10/12: 76 test unitari, 19 E2E Playwright, Theme Check 0 problemi, build OK, deploy Vercel `bb6e043` pronto.
+
+**Nessuna funzione è ancora stata provata su un'attività reale**: tutte le prove usano brand inventati (dichiarati come tali). Serve materiale autorizzato dall'utente.
 
 | Area | Implementato | Testato | Deployato | Dati reali | Note |
 |---|---|---|---|---|---|
-| Input manuale (nome, testi, colori, prodotti, social) | ✅ | ✅ unit + E2E | ❌ | ❌ | dati di prova inventati |
-| Input sito web (HTML, JSON-LD, CSS, font, products.json Shopify) | ✅ | ✅ su fixture offline | ❌ | ❌ **non provato su un sito reale**: la rete del container blocca i siti esterni |
-| Caricamento immagini con dichiarazione diritti (ridotte nel browser e sul server) | ✅ | ✅ unit + E2E (PNG > 4,5 MB) | ❌ | ❌ | bug corretto: la generazione con immagini caricate falliva |
-| Instagram / Facebook / TikTok / Google Business Profile | solo fallback manuale | — | — | — | lettura automatica **non implementata** di proposito: servono API ufficiali e permessi |
-| Import Client Radar (CSV export e radar.db sola lettura) | ✅ | ✅ CSV; radar.db non testato su file reale | ❌ | ❌ | |
-| Brand DNA versionato con provenienza (verificato/dedotto/proposto) | ✅ | ✅ | ❌ | ❌ | |
-| Classificazione settore e sotto-settore (21 settori, 15 sotto-settori moda) | ✅ | ✅ | ❌ | ❌ | regole deterministiche |
-| Fashion Engine (varianti, lookbook, shop the look, guida taglie, filtri, cross/upsell) | ✅ | ✅ | ❌ | ❌ | |
-| AI Creative Director (8 stili, token, contrasto WCAG, CRO) | ✅ | ✅ | ❌ | ❌ | |
-| Anteprima navigabile (home, collezioni, prodotto, ricerca, carrello demo) | ✅ | ✅ E2E desktop + mobile, 5 settori | ❌ | ❌ | |
-| Link privati, revoca, rotazione, scadenza 90 gg, noindex | ✅ | ✅ unit + E2E | ❌ | — | |
-| Editor senza rigenerazione (colori, font, sezioni, testi, versioni) | ✅ | ✅ E2E (colore) | ❌ | — | |
-| Shopify Theme Compiler (Liquid, JSON, schema, locales, metafield, CSV, ZIP) | ✅ | ✅ Theme Check 0 problemi su 5 settori | ❌ | ❌ | **non ancora caricato su uno store Shopify reale** |
-| Parità visiva anteprima ↔ tema | parziale | ✅ strutturale (ordine sezioni, colori, font) | — | — | confronto pixel tra anteprima e tema renderizzato da Shopify: non implementato |
-| Produzione Shopify (approvazione umana + push non pubblicato) | ✅ | ✅ unit (blocchi e dry-run) | — | ❌ | **bloccato**: serve store di trasferimento, Shopify CLI autenticata |
-| Coda di produzione (dedup, idempotenza, priorità, retry, timeout, pausa, limite giornaliero) | ✅ | ✅ unit + E2E | ❌ | ❌ | |
-| Visual QA (statico + browser: screenshot, overflow, a11y base, performance, link) | ✅ | ✅ E2E con browser reale | ❌ | ❌ | |
-| Sales Asset Engine (osservazioni, messaggio, proposta da listino, mockup, approvazione) | ✅ | ✅ unit + E2E | ❌ | ❌ | nessun invio: consegna al Client Radar via CSV |
-| AI Provider Router con budget | ✅ | ✅ (budget 0 → nessuna chiamata) | ❌ | ❌ | **nessun fornitore AI provato davvero**: mancano chiavi e budget |
-| Dashboard (11 sezioni) e login | ✅ | ✅ E2E | ❌ | — | |
-| Supabase (schema, RLS, claim_jobs) | ✅ migrazione SQL | ✅ applicata, RLS su tutte le tabelle, advisor sicurezza senza segnalazioni; ✅ app online legge e scrive (progetti, coda, audit) | ✅ progetto `free-solo-store-factory` (eu-central-1) | dati di prova inventati | piano gratuito: si mette in pausa dopo 1 settimana senza attività |
-| CI (GitHub Actions) | ✅ | ✅ eseguita su GitHub: verde (test, Theme Check, build, E2E) | — | — | |
-| Worker pianificato (GitHub Actions) | ✅ | ❌ non ancora eseguito online | — | — | job QA in coda su Supabase dal 9/12; il cron parte alle 7:00 UTC (lun-sab) o a mano con "Run workflow". Segreti/variabili GitHub inseriti dall'utente, non verificabili da qui |
-| Deploy cloud (Vercel) | ✅ progetto `free-solo-store-factory` collegato a GitHub, regione fra1 | ✅ prove online 9/12 (`scripts/online-smoke.mjs`) | ✅ https://free-solo-store-factory.vercel.app | dati di prova inventati | `ADMIN_PASSWORD` provvisoria da sostituire; piano Pro da confermare dall'utente |
-| QA su Vercel | ✅ senza browser: i job QA restano in coda per il worker GitHub | ✅ unit + online (job messo in coda, worker Vercel non lo prende) | ✅ | — | |
-| Invio messaggi | non previsto | — | — | — | per scelta: l'invio resta al Client Radar/Outreach con il suo Compliance Engine |
+| Input manuale (nome, testi, colori, prodotti, social, immagini con diritti dichiarati) | ✅ | ✅ unit + E2E | ✅ | ❌ | |
+| Input sito web (HTML, JSON-LD, CSS, font, products.json Shopify) | ✅ | ✅ su fixture offline | ✅ | ❌ | non provato su un sito reale |
+| Instagram / Facebook / TikTok / Google Business | solo fallback manuale | — | — | — | nessuno scraping: servono API ufficiali e permessi |
+| **Archivio immagini dedicato** (Supabase Storage, bucket privato `assets`) | ✅ | ✅ unit (backend DB); bucket creato e verificato su Supabase | ✅ | ❌ | upload reale su Storage **non ancora provato online** (lo verifica il nuovo smoke test, vedi "Operazioni manuali") |
+| **Deduplica, compressione, cache asset** | ✅ SHA-256 (stessa immagine = un solo file), WebP q80 max 2000 px, cache in memoria 48 MB, ETag + `immutable` + 304 | ✅ unit (dedup, resize, migrazione) | ✅ | ❌ | migrazione delle immagini già salvate nel DB: pulsante in Impostazioni |
+| Brand DNA versionato con provenienza (verificato/dedotto/proposto) | ✅ | ✅ | ✅ | ❌ | |
+| Analisi multimodale deterministica (palette, luminosità, orientamento e sfondo delle foto prodotto) | ✅ | ✅ unit | ✅ | ❌ | packshot su fondo chiaro/scuro o ambientati → stile e formato immagini |
+| Analisi multimodale con AI (stile, mood, fotografia, segni distintivi) | ✅ | ✅ unit con trasporto simulato | ✅ | ❌ | **nessun fornitore AI attivo** (vedi Gemini sotto); le deduzioni AI sono marcate "dedotto" |
+| Attributi prodotto dichiarati dal brand (materiali, origine, certificazioni: tessuti, metalli, DOP/IGP, bio, vegan…) | ✅ | ✅ unit | ✅ | ❌ | solo testo letterale del brand, con citazione e fonte |
+| Fashion Engine (15 sotto-settori, taglie reali dal catalogo, guida taglie, lookbook, shop the look) | ✅ | ✅ unit + E2E | ✅ | ❌ | taglie rilevate dal catalogo del brand; misure della tabella sempre "indicative" |
+| Altri settori (21 profili: beauty, gioielli, food, arredamento…) | ✅ | ✅ E2E 5 settori | ✅ | ❌ | |
+| AI Creative Director (8 stili, contrasto WCAG, CRO) | ✅ | ✅ | ✅ | ❌ | |
+| **Anteprime differenti e coerenti col brand** | ✅ punteggio di coerenza (nome, logo, colori, font, lingua, settore, prodotti, hero) + somiglianza con le altre anteprime (colori, tipografia, stile, struttura, testi) | ✅ unit (3 brand diversi: somiglianza 33-39%, limite 82%) | ✅ | ❌ | eseguito in ogni QA; oltre l'82% = problema "major" con il nome dell'anteprima più simile |
+| Anteprima navigabile (home, collezioni, prodotto, ricerca, carrello demo) | ✅ | ✅ E2E desktop + mobile | ✅ | ❌ | |
+| Link privati, revoca, rotazione, scadenza 90 gg, noindex | ✅ | ✅ unit + E2E + online | ✅ | — | |
+| Editor completo (colori, font, sezioni, testi, versioni) | ✅ | ✅ E2E | ✅ | — | |
+| **Modifiche rapide per sezione** (salva solo questa, su/giù, nascondi/mostra, ripristina dalla versione precedente) | ✅ | ✅ unit (anche blocco prompt injection e avviso prezzi/sconti) | ✅ | — | ogni modifica = nuova versione; il link pubblico si aggiorna subito |
+| Coda persistente (dedup, idempotenza, priorità, retry, timeout, pausa, limite giornaliero) | ✅ | ✅ unit + E2E | ✅ Supabase | ❌ | priorità modificabile per batch; QA e materiali ereditano la priorità del batch |
+| **Worker QA** (GitHub Actions, browser) | ✅ | ✅ in locale (E2E con screenshot reali) | ❌ **mai eseguito online** | ❌ | 2 job QA in coda su Supabase dal 9/12 e 0 report: il workflow non è mai partito o non ha i segreti. Va avviato a mano (vedi "Operazioni manuali") |
+| Visual QA (statico + browser: screenshot, overflow, a11y, performance, link) | ✅ | ✅ E2E | parziale (su Vercel solo statico) | ❌ | |
+| Sales Asset Engine (osservazioni, messaggio, proposta, mockup, approvazione) | ✅ | ✅ unit + E2E | ✅ | ❌ | nessun invio automatico |
+| **Client Radar**: import CSV/radar.db, CSV di consegna, **API push/handoff** `/api/radar` | ✅ | ✅ unit (validazione, dedup, priorità da punteggio, token); online: API disattivata finché manca il token (503) | ✅ | ❌ | API attiva solo con `RADAR_API_TOKEN` (≥ 32 caratteri) |
+| AI Provider Router (gratuiti → fallback → deterministico; quote; circuit breaker; anonimizzazione) | ✅ | ✅ unit con trasporto simulato (429, risposte inventate, quote, budget 0) | ✅ | ❌ | nessun fornitore reale configurato |
+| **Gemini piano gratuito** | ✅ supportato (`GEMINI_API_KEY`) | ✅ unit | — | — | **bloccato dai termini Google**: il piano gratuito non è consentito per servizi offerti nello SEE/UK/CH (operatore in Italia). Il router lo esclude se `OPERATOR_REGION=EEA` |
+| Shopify Theme Compiler (Liquid, JSON, schema, locales, CSV, ZIP) | ✅ | ✅ Theme Check 0 problemi | ✅ | ❌ | non ancora caricato su uno store |
+| **Confronto visivo anteprima ↔ Shopify** (`npm run shopify:compare`) | ✅ screenshot desktop/mobile, differenze pixel, zone critiche, immagine affiancata | ✅ unit + prova online dello strumento (anteprima contro sé stessa: 0% differenze) | — | ❌ | **bloccato**: serve uno store di sviluppo Shopify con il tema caricato |
+| Produzione Shopify (approvazione umana + push non pubblicato) | ✅ | ✅ unit | — | ❌ | **bloccato**: store di sviluppo/trasferimento + Shopify CLI autenticata |
+| Sicurezza sessioni | ✅ segreto ≥ 32 caratteri, firma HMAC, durata 8 h, "Esci da tutti i dispositivi", blocco login (5 errori/IP o 30 globali → 15 min), header CSP/Referrer/Permissions | ✅ unit + online (header, redirect, 401, 503) | ✅ | — | i vecchi cookie di sessione non valgono più |
+| Supabase (schema, RLS, claim_jobs, bucket) | ✅ | ✅ RLS su tutte le tabelle, bucket privato con limiti di tipo e dimensione | ✅ | — | piano gratuito: pausa dopo 1 settimana senza attività |
+| CI (GitHub Actions) | ✅ | ✅ verde su GitHub | — | — | |
+| Invio messaggi | non previsto | — | — | — | resta al Client Radar/Outreach |
 
 ## Definition of Done
 
 | Requisito | Stato |
 |---|---|
-| Inserire una fonte reale autorizzata | ❌ da fare: serve una fonte autorizzata e l'apertura della rete (o il deploy) |
-| Brand DNA e vetrina navigabile con link condivisibile | ✅ con dati di prova |
+| Inserire una fonte reale autorizzata | ❌ in attesa di materiale autorizzato dall'utente |
+| Brand DNA e vetrina navigabile con link condivisibile | ✅ con dati di prova, anche online |
 | Test desktop e mobile | ✅ Playwright, 5 settori |
-| Esportazione in tema Shopify validato | ✅ Theme Check; ❌ caricamento su store reale |
-| Più anteprime in coda | ✅ |
-| Screenshot e proposta commerciale | ✅ |
+| Esportazione in tema Shopify validato | ✅ Theme Check; ❌ caricamento su store |
+| Più anteprime in coda con priorità e QA | ✅ (QA con browser online: ❌ worker mai eseguito) |
+| Anteprime differenti e coerenti | ✅ controllo automatico in ogni QA |
 | Costi, limiti e configurazione documentati | ✅ COSTS.md, .env.example |
-| 5 tipologie testate (fashion, beauty, gioielli, food, arredamento) | ✅ con dati inventati |
