@@ -1,4 +1,4 @@
-# Stato del progetto — 10 dicembre 2026
+# Stato del progetto — 10 dicembre 2026 (aggiornato dopo la prima esecuzione del worker)
 
 Repository: https://github.com/giuseppe-ecomagency/free-solo-shopify-store-factory (privato) · App: https://free-solo-store-factory.vercel.app (Vercel, regione fra1) · Database: Supabase `free-solo-store-factory` (eu-central-1).
 
@@ -12,7 +12,7 @@ Ultimo controllo completo il 9-10/12: 76 test unitari, 19 E2E Playwright, Theme 
 | Input manuale (nome, testi, colori, prodotti, social, immagini con diritti dichiarati) | ✅ | ✅ unit + E2E | ✅ | ❌ | |
 | Input sito web (HTML, JSON-LD, CSS, font, products.json Shopify) | ✅ | ✅ su fixture offline | ✅ | ❌ | non provato su un sito reale |
 | Instagram / Facebook / TikTok / Google Business | solo fallback manuale | — | — | — | nessuno scraping: servono API ufficiali e permessi |
-| **Archivio immagini dedicato** (Supabase Storage, bucket privato `assets`) | ✅ | ✅ unit (backend DB); bucket creato e verificato su Supabase | ✅ | ❌ | upload reale su Storage **non ancora provato online** (lo verifica il nuovo smoke test, vedi "Operazioni manuali") |
+| **Archivio immagini dedicato** (Supabase Storage, bucket privato `assets`) | ✅ | ✅ unit + **online**: 7 immagini (screenshot QA e mockup) salvate dal worker nel bucket, servite dall'app con ETag e risposta 304 | ✅ | ❌ | screenshot a pagina intera ora salvati a larghezza piena (prima la versione mobile risultava larga solo 248 px) |
 | **Deduplica, compressione, cache asset** | ✅ SHA-256 (stessa immagine = un solo file), WebP q80 max 2000 px, cache in memoria 48 MB, ETag + `immutable` + 304 | ✅ unit (dedup, resize, migrazione) | ✅ | ❌ | migrazione delle immagini già salvate nel DB: pulsante in Impostazioni |
 | Brand DNA versionato con provenienza (verificato/dedotto/proposto) | ✅ | ✅ | ✅ | ❌ | |
 | Analisi multimodale deterministica (palette, luminosità, orientamento e sfondo delle foto prodotto) | ✅ | ✅ unit | ✅ | ❌ | packshot su fondo chiaro/scuro o ambientati → stile e formato immagini |
@@ -21,13 +21,13 @@ Ultimo controllo completo il 9-10/12: 76 test unitari, 19 E2E Playwright, Theme 
 | Fashion Engine (15 sotto-settori, taglie reali dal catalogo, guida taglie, lookbook, shop the look) | ✅ | ✅ unit + E2E | ✅ | ❌ | taglie rilevate dal catalogo del brand; misure della tabella sempre "indicative" |
 | Altri settori (21 profili: beauty, gioielli, food, arredamento…) | ✅ | ✅ E2E 5 settori | ✅ | ❌ | |
 | AI Creative Director (8 stili, contrasto WCAG, CRO) | ✅ | ✅ | ✅ | ❌ | |
-| **Anteprime differenti e coerenti col brand** | ✅ punteggio di coerenza (nome, logo, colori, font, lingua, settore, prodotti, hero) + somiglianza con le altre anteprime (colori, tipografia, stile, struttura, testi) | ✅ unit (3 brand diversi: somiglianza 33-39%, limite 82%) | ✅ | ❌ | eseguito in ogni QA; oltre l'82% = problema "major" con il nome dell'anteprima più simile |
+| **Anteprime differenti e coerenti col brand** | ✅ punteggio di coerenza (nome, logo, colori, font, lingua, settore, prodotti, hero) + somiglianza con le altre anteprime (colori, tipografia, stile, struttura, testi) | ✅ unit (3 brand diversi: somiglianza 33-39%, limite 82%) | ✅ | ❌ | eseguito in ogni QA; oltre l'82% l'anteprima **non supera il QA** e viene rigenerata con uno stile creativo diverso (max 2 volte); verificato online: le 2 anteprime di prova (stessi dati) risultano simili al 92% e sono state segnalate |
 | Anteprima navigabile (home, collezioni, prodotto, ricerca, carrello demo) | ✅ | ✅ E2E desktop + mobile | ✅ | ❌ | |
 | Link privati, revoca, rotazione, scadenza 90 gg, noindex | ✅ | ✅ unit + E2E + online | ✅ | — | |
 | Editor completo (colori, font, sezioni, testi, versioni) | ✅ | ✅ E2E | ✅ | — | |
 | **Modifiche rapide per sezione** (salva solo questa, su/giù, nascondi/mostra, ripristina dalla versione precedente) | ✅ | ✅ unit (anche blocco prompt injection e avviso prezzi/sconti) | ✅ | — | ogni modifica = nuova versione; il link pubblico si aggiorna subito |
 | Coda persistente (dedup, idempotenza, priorità, retry, timeout, pausa, limite giornaliero) | ✅ | ✅ unit + E2E | ✅ Supabase | ❌ | priorità modificabile per batch; QA e materiali ereditano la priorità del batch |
-| **Worker QA** (GitHub Actions, browser) | ✅ | ✅ in locale (E2E con screenshot reali) | ❌ **mai eseguito online** | ❌ | 2 job QA in coda su Supabase dal 9/12 e 0 report: il workflow non è mai partito o non ha i segreti. Va avviato a mano (vedi "Operazioni manuali") |
+| **Worker QA** (GitHub Actions, browser) | ✅ | ✅ locale + **online**: esecuzione manuale #14 del 10/12 (1 min 26 s) ha elaborato i 2 job QA in coda (punteggio 90, 6 screenshot reali desktop/mobile) e i 2 job materiali di vendita; esecuzione pianificata successiva registrata alle 17:03 UTC | ✅ | ❌ | dal 10/12 ogni esecuzione controlla prima la coda: se è vuota si ferma in pochi secondi (risparmio minuti GitHub) |
 | Visual QA (statico + browser: screenshot, overflow, a11y, performance, link) | ✅ | ✅ E2E | parziale (su Vercel solo statico) | ❌ | |
 | Sales Asset Engine (osservazioni, messaggio, proposta, mockup, approvazione) | ✅ | ✅ unit + E2E | ✅ | ❌ | nessun invio automatico |
 | **Client Radar**: import CSV/radar.db, CSV di consegna, **API push/handoff** `/api/radar` | ✅ | ✅ unit (validazione, dedup, priorità da punteggio, token); online: API disattivata finché manca il token (503) | ✅ | ❌ | API attiva solo con `RADAR_API_TOKEN` (≥ 32 caratteri) |
@@ -49,6 +49,6 @@ Ultimo controllo completo il 9-10/12: 76 test unitari, 19 E2E Playwright, Theme 
 | Brand DNA e vetrina navigabile con link condivisibile | ✅ con dati di prova, anche online |
 | Test desktop e mobile | ✅ Playwright, 5 settori |
 | Esportazione in tema Shopify validato | ✅ Theme Check; ❌ caricamento su store |
-| Più anteprime in coda con priorità e QA | ✅ (QA con browser online: ❌ worker mai eseguito) |
+| Più anteprime in coda con priorità e QA | ✅ anche online con il worker GitHub |
 | Anteprime differenti e coerenti | ✅ controllo automatico in ogni QA |
 | Costi, limiti e configurazione documentati | ✅ COSTS.md, .env.example |

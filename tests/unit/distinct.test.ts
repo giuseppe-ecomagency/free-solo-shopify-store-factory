@@ -57,3 +57,20 @@ describe("brand coherence", () => {
     expect(c.score).toBeLessThan(70);
   });
 });
+
+describe("distinctness in the QA gate", () => {
+  it("a near-copy fails QA and is regenerated with a different creative style until distinct", async () => {
+    const a = await make(foodInput);
+    const b = await make({ ...foodInput, manual: { ...(foodInput as { manual: object }).manual, name: "Bottega Ulivo Gemella" } });
+    const rep = await runQa(b.pid, { screenshots: false });
+    expect(rep.checks.distinct.ok).toBe(false);
+    expect(rep.passed).toBe(false);
+    expect(rep.autoRegenerate).toBe(true);
+    expect(rep.suggestedArchetype).not.toBe(b.spec.tokens.archetype);
+    expect(rep.suggestedArchetype).not.toBe(a.spec.tokens.archetype);
+    await generate(b.pid, "express", { archetype: rep.suggestedArchetype });
+    const rep2 = await runQa(b.pid, { screenshots: false });
+    expect(rep2.checks.distinct.ok).toBe(true);
+    expect(rep2.metrics.maxSimilarity).toBeLessThan(82);
+  });
+});

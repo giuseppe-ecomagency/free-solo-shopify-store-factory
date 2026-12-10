@@ -25,6 +25,8 @@ export interface PutAssetInput {
   name?: string;
   license: string;
   maxSide?: number;
+  /** Tall images (full-page screenshots): limit only the width, keep the page readable. */
+  maxWidth?: number;
 }
 export interface StoredAsset {
   id: string;
@@ -117,7 +119,9 @@ export const cacheStats = () => ({ entries: lru.size, bytes: lruBytes });
 
 /* ------------------------------------------------------------ compression */
 
-export async function compressImage(src: Buffer, maxSide = MAX_SIDE) {
+const WEBP_MAX = 16000; // WebP hard limit is 16383 px per side
+
+export async function compressImage(src: Buffer, maxSide = MAX_SIDE, maxWidth?: number) {
   const sharp = (await import("sharp")).default;
   let meta;
   try {
@@ -127,9 +131,17 @@ export async function compressImage(src: Buffer, maxSide = MAX_SIDE) {
   }
   if (!meta.format || !["jpeg", "png", "webp", "gif", "avif", "tiff", "heif"].includes(meta.format)) throw new Error(`Formato non supportato: ${meta.format}`);
   if ((meta.pages ?? 1) > 1) return { bytes: src, mime: `image/${meta.format}`, width: meta.width, height: meta.pageHeight ?? meta.height };
-  const out = await sharp(src).rotate().resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true }).webp({ quality: QUALITY, effort: 4 }).toBuffer({ resolveWithObject: true });
+  let pipeline = sharp(src).rotate();
+  if (maxWidth) {
+    const w = Math.min(meta.width ?? maxWidth, maxWidth);
+    const h = Math.round(((meta.height ?? 1) * w) / (meta.width ?? w));
+    pipeline = sharp(await pipeline.resize({ width: w, withoutEnlargement: true }).toBuffer());
+    if (h > WEBP_MAX) pipeline = pipeline.extract({ left: 0, top: 0, width: w, height: WEBP_MAX });
+  } else pipeline = pipeline.resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true });
+  const out = await pipeline.webp({ quality: QUALITY, effort: 4 }).toBuffer({ resolveWithObject: true });
   // keep the original when re-encoding would not save space (already optimised small files)
-  if (out.data.length >= src.length && Math.max(meta.width ?? 0, meta.height ?? 0) <= maxSide && ["webp", "jpeg", "png"].includes(meta.format)) {
+  const fits = maxWidth ? (meta.width ?? 0) <= maxWidth && (meta.height ?? 0) <= WEBP_MAX : Math.max(meta.width ?? 0, meta.height ?? 0) <= maxSide;
+  if (out.data.length >= src.length && fits && ["webp", "jpeg", "png"].includes(meta.format)) {
     return { bytes: src, mime: `image/${meta.format}`, width: meta.width, height: meta.height };
   }
   return { bytes: out.data, mime: "image/webp", width: out.info.width, height: out.info.height };
@@ -150,7 +162,7 @@ export async function putAsset(input: PutAssetInput): Promise<StoredAsset> {
     height = prior.height == null ? undefined : Number(prior.height);
     deduplicated = true;
   } else {
-    const c = await compressImage(input.bytes, input.maxSide);
+    const c = await compressImage(input.bytes, input.maxSide, input.maxWidth);
     sha256 = sha(c.bytes);
     mime = c.mime;
     size = c.bytes.length;

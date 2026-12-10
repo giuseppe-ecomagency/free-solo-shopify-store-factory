@@ -16,14 +16,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Cheap pre-check (a few seconds): when nothing is due, record the heartbeat and skip npm ci + browser install.
+      - name: Check queue
+        id: queue
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          hdr=(-H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY")
+          code=$(curl -s -o due.json -w "%{http_code}" "${hdr[@]}" "$SUPABASE_URL/rest/v1/jobs?select=id&or=(and(status.eq.queued,run_after.lte.$now),and(status.eq.running,locked_until.lt.$now))&limit=1")
+          if [ "$code" != "200" ]; then echo "Supabase non raggiungibile (HTTP $code): eseguo comunque il worker"; echo "due=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$(cat due.json)" = "[]" ]; then
+            echo "Coda vuota: nessun job da eseguire"
+            curl -s -o /dev/null -X POST "${hdr[@]}" -H "Content-Type: application/json" -H "Prefer: resolution=merge-duplicates" \
+              "$SUPABASE_URL/rest/v1/settings?on_conflict=tenant_id,key" \
+              -d "{\"tenant_id\":\"default\",\"key\":\"worker_heartbeat\",\"value\":{\"v\":{\"at\":\"$now\",\"host\":\"github-actions\",\"browser\":true,\"idle\":true,\"claimed\":0,\"done\":0,\"failed\":0}}}"
+            echo "due=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "due=1" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.queue.outputs.due == '1'
+        uses: actions/checkout@v4
+      - if: steps.queue.outputs.due == '1'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run worker
+      - if: steps.queue.outputs.due == '1'
+        run: npm ci
+      - if: steps.queue.outputs.due == '1'
+        run: npx playwright install --with-deps chromium
+      - if: steps.queue.outputs.due == '1'
+        run: npm run worker
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

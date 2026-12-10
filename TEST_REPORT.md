@@ -77,7 +77,16 @@ Script `scripts/online-smoke.mjs`, contro https://free-solo-store-factory.vercel
 | Online: strumento di confronto visivo sull'anteprima pubblica (contro sé stessa) | online | ✅ 0% differenze desktop e mobile |
 | Online con sessione firmata (generazione con immagine, Storage, ETag/304, modifica rapida) | online | ⏸ non eseguita: lo script è pronto, ma serve che l'utente fornisca i segreti nell'ambiente di prova (o la esegua lui); il recupero dei segreti dal registro della sessione è stato bloccato dal controllo di sicurezza |
 
+## Worker online (10/12/2026)
+| Verifica | Esito |
+|---|---|
+| Esecuzione manuale Worker #14 (1 min 26 s) | ✅ 2 job QA + 2 job materiali di vendita completati, 0 errori |
+| Report QA nel database | ✅ 2 report, punteggio 90; uno con browser reale (6 screenshot), uno senza screenshot perché il link era revocato (prima non era spiegato: corretto) |
+| Screenshot su Supabase Storage, servite dall'app con ETag/304 | ✅ |
+| Esecuzione pianificata successiva | ✅ registrata alle 17:03 UTC (coda vuota) |
+| Controllo di distinzione | ✅ le 2 anteprime di prova, create con gli stessi dati, risultano simili al 92% e segnalate; ora una copia non supera il QA e viene rigenerata con un altro stile (test unitario) |
+
 ## Non testato
-- Attività reali (nessun materiale autorizzato fornito), fornitori AI reali, upload e confronto su Shopify, worker GitHub contro Supabase (mai partito), upload su Supabase Storage online, login con la password vera. Vedi STATO.md.
+- Attività reali (nessun materiale autorizzato fornito), fornitori AI reali, upload e confronto su Shopify, caricamento di immagini dell'operatore su Storage dalla dashboard online, login con la password vera. Vedi STATO.md.
 
 Screenshot di esempio: `docs/screenshots/`.

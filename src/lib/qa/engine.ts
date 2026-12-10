@@ -17,7 +17,9 @@ import { TENANT, audit, id, nowIso, repo } from "../db";
 import { latestDna, latestSpec } from "../pipeline";
 import { SIMILARITY_LIMIT, coherence, nearest } from "./distinct";
 import type { StoreSpec as Spec } from "../schema/store";
-import { getSetting } from "../queue/engine";
+import { getSetting, setSetting } from "../queue/engine";
+import { ARCHETYPES } from "../creative/archetypes";
+import { getIndustry } from "../industry/registry";
 
 export interface Issue {
   check: string;
@@ -38,6 +40,8 @@ export interface QaReport {
   metrics: Record<string, number>;
   autoRegenerate?: boolean;
   suggestedArchetype?: string;
+  /** creative style differing from both this preview and the most similar one */
+  distinctAlternative?: string;
   browser: "ok" | "skipped" | "error";
   browserNote?: string;
 }
@@ -235,7 +239,7 @@ export async function runQa(projectId: string, opts: { screenshots?: boolean; ba
         const coll = spec.collections.find((c) => c.kind === "category" && c.handle !== "all") ?? spec.collections[0];
         const shots = await screenshotPreview(baseUrl, preview.token as string, [{ name: "home", path: "" }, { name: "collection", path: `/collections/${coll.handle}` }, { name: "product", path: `/products/${prod.handle}` }]);
         for (const s of shots) {
-          const { id: aid } = await putAsset({ bytes: s.png, kind: `screenshot-${s.viewport}-${s.name}`, projectId, license: "operator-uploaded", name: `${s.viewport}-${s.name}`, maxSide: 4000 });
+          const { id: aid } = await putAsset({ bytes: s.png, kind: `screenshot-${s.viewport}-${s.name}`, projectId, license: "operator-uploaded", name: `${s.viewport}-${s.name}`, maxWidth: 1440 });
           report.screenshots.push({ name: s.name, assetId: aid, viewport: s.viewport });
           issues.push(...s.issues);
           for (const [k, v] of Object.entries(s.metrics)) report.metrics[`${s.viewport}.${s.name}.${k}`] = v;
@@ -249,6 +253,9 @@ export async function runQa(projectId: string, opts: { screenshots?: boolean; ba
         report.browserNote = (e as Error).message.slice(0, 300);
         issues.push({ check: "browser", severity: "major", message: `Controlli browser non eseguiti: ${report.browserNote}` });
       }
+    } else {
+      report.browserNote = "Nessun link di anteprima attivo (revocato o scaduto): screenshot e controlli browser saltati";
+      issues.push({ check: "browser", severity: "minor", message: report.browserNote });
     }
   } else if (opts.screenshots) {
     report.browserNote = "QA_BASE_URL non configurato: screenshot e controlli browser saltati";
@@ -256,8 +263,15 @@ export async function runQa(projectId: string, opts: { screenshots?: boolean; ba
   }
   report.score = scoreOf(issues);
   report.passed = report.score >= threshold && !issues.some((i) => i.severity === "blocker");
-  report.autoRegenerate = !report.passed && issues.some((i) => i.check === "contrast");
-  if (report.autoRegenerate) report.suggestedArchetype = "modern-minimal";
+  // a near-copy of another preview is not ready for sales, even with a good score
+  if (report.checks.distinct && !report.checks.distinct.ok) report.passed = false;
+  const regens = await getSetting<number>(`autoregen:${projectId}`, 0);
+  if (!report.passed && regens < 2) {
+    if (issues.some((i) => i.check === "contrast")) report.suggestedArchetype = "modern-minimal";
+    else if (report.checks.distinct && !report.checks.distinct.ok) report.suggestedArchetype = report.distinctAlternative;
+    report.autoRegenerate = !!report.suggestedArchetype;
+    if (report.autoRegenerate) await setSetting(`autoregen:${projectId}`, regens + 1);
+  }
   await r.insert("qa_reports", { id: id(), tenant_id: TENANT(), project_id: projectId, spec_version: spec.version, score: report.score, passed: report.passed ? 1 : 0, data: report, created_at: nowIso() });
   await r.update("projects", { id: projectId }, { quality_score: report.score, status: report.passed ? "qa-passed" : "qa-blocked", updated_at: nowIso() });
   await audit("qa.run", projectId, { score: report.score, passed: report.passed });
@@ -290,6 +304,12 @@ export async function brandChecks(spec: Spec, report: QaReport) {
     const ok = n.score < SIMILARITY_LIMIT;
     const top = Object.entries(n.parts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(", ");
     report.checks.distinct = { ok, detail: `Anteprima più simile: ${n.brand} (${Math.round(n.score * 100)}%; ${top})` };
+    if (!ok) {
+      const near = others.find((o) => o.projectId === n.projectId);
+      const used = new Set([spec.tokens.archetype, near?.tokens.archetype]);
+      const pref = getIndustry(spec.industry.id).archetypes ?? [];
+      report.distinctAlternative = [...pref, ...ARCHETYPES.map((a) => a.id)].find((a) => !used.has(a));
+    }
     if (!ok) report.issues.push({ check: "distinct", severity: "major", message: `Anteprima troppo simile a “${n.brand}” (${Math.round(n.score * 100)}%): ${top}` });
   } else report.checks.distinct = { ok: true, detail: "Nessun’altra anteprima da confrontare" };
 }
