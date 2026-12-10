@@ -14,7 +14,9 @@
     "worker:loop": "tsx scripts/worker.ts --loop",
     "e2e": "playwright test --trace off",
     "shopify:push": "tsx scripts/shopify-push.ts",
-    "shopify:compare": "tsx scripts/shopify-compare.ts"
+    "shopify:compare": "tsx scripts/shopify-compare.ts",
+    "ai:probe": "tsx scripts/ai-probe.ts",
+    "bench": "tsx scripts/bench.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

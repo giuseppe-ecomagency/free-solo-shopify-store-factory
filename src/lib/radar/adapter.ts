@@ -187,13 +187,27 @@ export async function importLeads(profiles: RadarProfile[], source = "client-rad
   return { created, updated };
 }
 
-/** Handoff file in Client Radar's own CSV import format (template headers) + extra columns. */
-export function handoffCsv(rows: { name: string; website?: string; city?: string; province?: string; region?: string; observation: string; previewUrl: string; message: string }[]) {
+/** Client Radar service categories (radar_core.SERVICES): an unknown "servizio" makes Radar reject the row. */
+export const RADAR_SERVICE = "E-commerce";
+
+/**
+ * Handoff file in Client Radar's own CSV import format (template headers) + extra columns.
+ * Verified against Client Radar's importer (csv_import.read_csv + preview): "fonte" must be a public
+ * http(s) link (the profile/site where the business was found) and "servizio" one of Radar's services.
+ * Rows without any http(s) source are left out and returned in `skipped`.
+ */
+export function handoffRows(rows: { name: string; sourceUrl?: string; website?: string; city?: string; province?: string; region?: string; observation: string; previewUrl: string; message: string }[]) {
+  const http = (u?: string) => (u && /^https?:\/\//i.test(u) ? u : undefined);
+  const ok = rows.filter((r) => http(r.sourceUrl) || http(r.website));
+  return { ok, skipped: rows.filter((r) => !ok.includes(r)).map((r) => r.name) };
+}
+
+export function handoffCsv(rows: { name: string; sourceUrl?: string; website?: string; city?: string; province?: string; region?: string; observation: string; previewUrl: string; message: string }[]) {
   const head = ["nome", "fonte", "sito", "piva", "email", "telefono", "comune", "provincia", "regione", "problema", "servizio", "data_pubblicazione", "anteprima", "bozza_messaggio", "stato"];
   const esc = (raw: string) => {
     const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw; // CSV formula injection guard
     return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const lines = rows.map((r) => [r.name, "Free Solo Store Factory", r.website ?? "", "", "", "", r.city ?? "", r.province ?? "", r.region ?? "", r.observation, "E-commerce Shopify", new Date().toISOString().slice(0, 10), r.previewUrl, r.message, "bozza da approvare"].map((x) => esc(String(x))).join(";"));
+  const lines = handoffRows(rows).ok.map((r) => [r.name, /^https?:\/\//i.test(r.sourceUrl ?? "") ? r.sourceUrl! : r.website!, r.website ?? "", "", "", "", r.city ?? "", r.province ?? "", r.region ?? "", r.observation, RADAR_SERVICE, new Date().toISOString().slice(0, 10), r.previewUrl, r.message, "bozza da approvare"].map((x) => esc(String(x))).join(";"));
   return "﻿" + [head.join(";"), ...lines].join("\r\n") + "\r\n";
 }

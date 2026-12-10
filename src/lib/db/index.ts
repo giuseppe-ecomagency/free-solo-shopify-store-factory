@@ -252,7 +252,7 @@ export function repo(): Repo {
   if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
     g.__fsRepo = new SupabaseRepo(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   } else {
-    if (process.env.VERCEL) throw new Error("Su Vercel servono SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY (il filesystem è in sola lettura)");
+    if (process.env.VERCEL || process.env.NETLIFY) throw new Error("Su Vercel/Netlify servono SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY (il filesystem è in sola lettura)");
     g.__fsRepo = new SqliteRepo(process.env.FACTORY_DB_PATH || path.join(process.cwd(), ".data", "factory.db"));
   }
   return g.__fsRepo;

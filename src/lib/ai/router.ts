@@ -64,6 +64,17 @@ export const PROVIDERS: ProviderDef[] = [
     termsUrl: "https://ai.google.dev/gemini-api/terms",
   },
   {
+    // Workers Free plan: 10,000 neurons/day included; beyond that requests fail (no charge) unless the
+    // account is on Workers Paid — hence the AI_FREE_TIER_ACK confirmation. Zero data retention, no
+    // training on inputs, commercial use allowed by Cloudflare's terms; EU operators are not excluded.
+    id: "cloudflare-ai", label: "Cloudflare Workers AI (piano Free, visione)", envKey: "CLOUDFLARE_AI_TOKEN", model: env("CLOUDFLARE_AI_MODEL") || "@cf/meta/llama-4-scout-17b-16e-instruct", tasks: ["copy", "vision", "classify"], quality: 4,
+    costIn: 0.27, costOut: 0.85, billing: "free-tier", freeTierTrainsOnData: false, rpm: 20, rpd: 80, freeTier: true, termsUrl: "https://www.cloudflare.com/service-specific-terms-developer-platform/",
+  },
+  {
+    id: "groq-vision", label: "Groq visione (OpenAI-compatibile)", envKey: "GROQ_API_KEY", baseUrl: "https://api.groq.com/openai/v1", model: env("GROQ_VISION_MODEL") || "meta-llama/llama-4-scout-17b-16e-instruct", tasks: ["vision"], quality: 3,
+    costIn: 0.11, costOut: 0.34, billing: "free-tier", freeTierTrainsOnData: false, rpm: 15, rpd: 500, freeTier: true, termsUrl: "https://groq.com/terms-of-use",
+  },
+  {
     id: "groq", label: "Groq (OpenAI-compatibile)", envKey: "GROQ_API_KEY", baseUrl: "https://api.groq.com/openai/v1", model: env("GROQ_MODEL") || "openai/gpt-oss-120b", tasks: ["copy", "classify"], quality: 3,
     costIn: 0.2, costOut: 0.8, billing: "free-tier", freeTierTrainsOnData: false, rpm: 20, rpd: 800, freeTier: true, termsUrl: "https://groq.com/terms-of-use",
   },
@@ -99,7 +110,7 @@ export function freeTierStatus(p: ProviderDef): { ok: boolean; reason: string } 
 export const isZeroCost = (p: ProviderDef) => freeTierStatus(p).ok;
 
 export function availableProviders(): ProviderDef[] {
-  return PROVIDERS.filter((p) => (!p.envKey || !!env(p.envKey)) && !!p.model && (p.id !== "openai-compatible" || !!p.baseUrl));
+  return PROVIDERS.filter((p) => (!p.envKey || !!env(p.envKey)) && !!p.model && (p.id !== "openai-compatible" || !!p.baseUrl) && (p.id !== "cloudflare-ai" || !!env("CLOUDFLARE_ACCOUNT_ID")));
 }
 
 /* ------------------------------------------------------------ budget */
@@ -250,6 +261,15 @@ const httpTransport: Transport = async (p, { prompt, images = [], maxOut }) => {
     const parts = [{ text: prompt }, ...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.bytes.toString("base64") } }))];
     const j = await check(await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${p.model}:generateContent`, { method: "POST", signal, headers: { "content-type": "application/json", "x-goog-api-key": env("GEMINI_API_KEY")! }, body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: maxOut } }) }));
     return { text: j.candidates?.[0]?.content?.parts?.[0]?.text ?? "", inTok: j.usageMetadata?.promptTokenCount ?? 0, outTok: j.usageMetadata?.candidatesTokenCount ?? 0 };
+  }
+  if (p.id === "cloudflare-ai") {
+    // Native Workers AI endpoint (the OpenAI-compatible one has been reported to ignore image_url parts).
+    const content = images.length ? [{ type: "text", text: prompt }, ...images.map((i) => ({ type: "image_url", image_url: { url: `data:${i.mime};base64,${i.bytes.toString("base64")}` } }))] : prompt;
+    const acct = encodeURIComponent(env("CLOUDFLARE_ACCOUNT_ID") ?? "");
+    const j = await check(await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/ai/run/${p.model}`, { method: "POST", signal, headers: { "content-type": "application/json", authorization: `Bearer ${env("CLOUDFLARE_AI_TOKEN")}` }, body: JSON.stringify({ max_tokens: maxOut, temperature: 0.4, response_format: { type: "json_object" }, messages: [{ role: "system", content: SYSTEM }, { role: "user", content }] }) }));
+    if (j.success === false) throw new Error(`Cloudflare: ${JSON.stringify(j.errors ?? []).slice(0, 160)}`);
+    const r = j.result?.response;
+    return { text: typeof r === "string" ? r : JSON.stringify(r ?? ""), inTok: j.result?.usage?.prompt_tokens ?? 0, outTok: j.result?.usage?.completion_tokens ?? 0 };
   }
   if (p.id === "anthropic") {
     const content = [...images.map((i) => ({ type: "image", source: { type: "base64", media_type: i.mime, data: i.bytes.toString("base64") } })), { type: "text", text: prompt }];

@@ -140,11 +140,15 @@ describe("Client Radar adapter", () => {
     expect(await importLeads(ps)).toEqual({ created: 0, updated: 2 });
   });
   it("handoff CSV uses Radar template headers and neutralizes formulas", () => {
-    const out = handoffCsv([{ name: "=HYPERLINK(\"x\")", observation: "Nessun e-commerce; solo Instagram", previewUrl: "https://x.test/p/abc", message: "Ciao" }]);
+    const out = handoffCsv([{ name: "=HYPERLINK(\"x\")", sourceUrl: "https://instagram.com/x", observation: "Nessun e-commerce; solo Instagram", previewUrl: "https://x.test/p/abc", message: "Ciao" }, { name: "Senza fonte", observation: "x", previewUrl: "https://x.test/p/def", message: "Ciao" }]);
     const [head, row] = out.replace(/^﻿/, "").split("\r\n");
     expect(head.startsWith("nome;fonte;sito;piva;email;telefono;comune;provincia;regione;problema;servizio;data_pubblicazione")).toBe(true);
     expect(row.startsWith("\"'=HYPERLINK")).toBe(true);
     expect(row).toContain("\"Nessun e-commerce; solo Instagram\"");
+    // Client Radar rejects rows whose "fonte" is not an http(s) link or whose service is unknown
+    expect(row.split(";")[1]).toBe("https://instagram.com/x");
+    expect(row).toContain(";E-commerce;");
+    expect(out).not.toContain("Senza fonte");
   });
 });
 

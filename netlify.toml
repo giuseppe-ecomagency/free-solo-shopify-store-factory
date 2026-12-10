@@ -1,0 +1,12 @@
+# Alternative commercial hosting (Netlify Free plan allows commercial use; 300 credits/month, the site
+# pauses when credits run out: no automatic charges). Next.js is built with Netlify's OpenNext runtime.
+# Same environment variables as on Vercel (see .env.example). Browser QA keeps running in GitHub Actions.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+# Functions region: choose "EU Central (Frankfurt)" in Site configuration → Functions (close to Supabase).
