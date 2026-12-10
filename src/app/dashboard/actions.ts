@@ -85,6 +85,8 @@ export async function createAndGenerate(form: FormData) {
 
 export async function saveEdits(form: FormData) {
   await requireOperator();
+  // Per-section buttons submit the same form with name="sectionOp" (no formAction: keeps name/value intact).
+  if (str(form, "sectionOp")) return sectionAction(form);
   const pid = str(form, "projectId");
   const spec = await latestSpec(pid);
   if (!spec) throw new Error("Progetto non trovato");
@@ -122,7 +124,7 @@ export async function saveEdits(form: FormData) {
   redirect(`/dashboard/projects/${pid}?saved=1${warnings.length ? `&warn=${encodeURIComponent(warnings.join(", "))}` : ""}`);
 }
 
-/** Quick edit of a single section (buttons inside the editor form use formAction). */
+/** Quick edit of a single section (dispatched by saveEdits when a section button submitted the editor form). */
 export async function sectionAction(form: FormData) {
   await requireOperator();
   const pid = str(form, "projectId");

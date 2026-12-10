@@ -11,7 +11,7 @@ function hash(s: string) {
   return h >>> 0;
 }
 
-export function placeholderSvg(opts: { seed: string; label: string; w: number; h: number; c1: string; c2: string; ink: string; badge?: string }): string {
+export function placeholderSvg(opts: { seed: string; label: string; w: number; h: number; c1: string; c2: string; ink: string; badge?: string; serif?: boolean }): string {
   const { seed, label, w, h, c1, c2, ink } = opts;
   const r = hash(seed);
   const shapes: string[] = [];
@@ -27,14 +27,25 @@ export function placeholderSvg(opts: { seed: string; label: string; w: number; h
     shapes.push(`<path d="M0 ${h * 0.7} Q ${w * 0.35} ${h * 0.45} ${w * 0.6} ${h * 0.65} T ${w} ${h * 0.55} V ${h} H 0 Z" fill="${mix(c1, c2, 0.6)}" opacity="0.7"/>`);
     shapes.push(`<circle cx="${w * 0.72}" cy="${h * 0.3}" r="${Math.min(w, h) * 0.14}" fill="${mix(c2, "#ffffff", 0.4)}" opacity="0.8"/>`);
   }
-  const text = label.slice(0, 40);
-  // fit the label inside 84% of the width (approx. 0.56em per glyph for Helvetica/Arial)
-  const fs = Math.max(10, Math.min(Math.round(Math.min(w, h) / 16), Math.floor((w * 0.84) / (Math.max(1, text.length) * 0.56))));
+  // The mark sits in the centre so it survives any object-fit crop (wide hero, square card, mobile), and is
+  // sized relative to the image so it stays legible once the image is scaled down in a card. The product
+  // title is not repeated here: the storefront already prints it next to the image (alt text keeps it).
+  const family = opts.serif ? "Georgia, Times New Roman, serif" : "Helvetica Neue, Helvetica, Arial, sans-serif";
+  const badge = escapeHtml(opts.badge ?? "IMMAGINE SEGNAPOSTO");
+  const fs = Math.max(12, Math.round(Math.min(w, h) * 0.034));
+  const tw = badge.length * fs * 0.74;
+  const gap = fs * 1.1, rule = Math.min(w * 0.08, fs * 3);
+  const cx = w / 2, cy = h / 2;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${escapeHtml(label)} (immagine segnaposto)">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
-<rect width="100%" height="100%" fill="url(#g)"/>${shapes.join("")}
-<text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" font-family="Helvetica, Arial, sans-serif" font-size="${fs}" fill="${ink}" opacity="0.85">${escapeHtml(text)}</text>
-<g transform="translate(${w / 2} ${h - 12})"><rect x="-75" y="-26" width="150" height="26" rx="4" fill="#000" opacity="0.45"/><text x="0" y="-9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#fff">${escapeHtml(opts.badge ?? "IMMAGINE SEGNAPOSTO")}</text></g>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>
+<radialGradient id="v" cx="0.5" cy="0.45" r="0.75"><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.08"/></radialGradient></defs>
+<rect width="100%" height="100%" fill="url(#g)"/>${shapes.join("")}<rect width="100%" height="100%" fill="url(#v)"/>
+<g stroke="${ink}" stroke-opacity="0.4" stroke-width="1"><line x1="${(cx - tw / 2 - gap - rule).toFixed(0)}" y1="${cy.toFixed(0)}" x2="${(cx - tw / 2 - gap).toFixed(0)}" y2="${cy.toFixed(0)}"/><line x1="${(cx + tw / 2 + gap).toFixed(0)}" y1="${cy.toFixed(0)}" x2="${(cx + tw / 2 + gap + rule).toFixed(0)}" y2="${cy.toFixed(0)}"/></g>
+<text x="${cx.toFixed(0)}" y="${(cy + fs * 0.36).toFixed(0)}" text-anchor="middle" font-family="${family}" font-size="${fs}" letter-spacing="${(fs * 0.18).toFixed(1)}" fill="${ink}" fill-opacity="0.62">${badge}</text>
 </svg>`;
-  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+  // Compact, URL-safe SVG data URI (smaller than base64; the spec caps image URLs at 2000 characters).
+  const uri = (x: string) => `data:image/svg+xml,${x.replace(/[\r\n]+/g, "").replace(/"/g, "'").replace(/\s{2,}/g, " ").replace(/%/g, "%25").replace(/#/g, "%23").replace(/</g, "%3C").replace(/>/g, "%3E")}`;
+  const out = uri(svg);
+  // Safety net: drop the decorative shapes before ever exceeding the limit.
+  return out.length <= 1990 ? out : uri(svg.replace(shapes.join(""), ""));
 }

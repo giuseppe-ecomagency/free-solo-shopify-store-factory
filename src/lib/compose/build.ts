@@ -39,16 +39,22 @@ export function buildCatalog(dna: BrandDNA, input: SourceInput, signals: RawSign
   const products: Product[] = [];
   const c = decision.tokens.colors;
   const dims = ratioDims(decision.tokens.imageRatio);
-  const ph = (seed: string, label: string, role: ImageAsset["role"] = "product"): ImageAsset => ({
+  // Hero/lifestyle/editorial images are shown wide (object-fit: cover): a portrait placeholder would be
+  // cropped and lose its badge and label, so those roles get landscape proportions.
+  const WIDE = { w: 1200, h: 700 };
+  const ph = (seed: string, label: string, role: ImageAsset["role"] = "product"): ImageAsset => {
+    const d = role === "hero" || role === "lifestyle" || role === "editorial" ? WIDE : dims;
+    return {
     id: `ph-${slugify(seed, 40)}`,
-    url: placeholderSvg({ seed, label, w: dims.w, h: dims.h, c1: mix(c.surface, c.primary, 0.18), c2: mix(c.background, c.accent, 0.3), ink: c.text }),
+    url: placeholderSvg({ seed, label, w: d.w, h: d.h, c1: mix(c.surface, c.primary, 0.18), c2: mix(c.background, c.accent, 0.3), ink: c.text, serif: /serif|Cormorant|Playfair|Lora|Garamond|Baskerville|Fraunces|Libre/i.test(decision.tokens.typography.heading.family) }),
     alt: `${label} — immagine segnaposto`,
     license: "placeholder",
     role,
-    width: dims.w,
-    height: dims.h,
+    width: d.w,
+    height: d.h,
     prov: { kind: "proposed", source: "factory:placeholder", confidence: 1 },
-  });
+    };
+  };
   const allowSourceImages = input.assetPolicy === "brand-owned-demo";
   const currency = dna.priceRange?.value.currency ?? (dna.country?.value && dna.country.value !== "IT" ? "EUR" : "EUR");
 

@@ -1,16 +1,208 @@
 @import "tailwindcss";
 
-.dash { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #171717; background: #f6f6f4; min-height: 100vh; }
-.dash input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]), .dash select, .dash textarea { border: 1px solid #d4d4d0; border-radius: 6px; padding: 6px 10px; background: #fff; width: 100%; font-size: 14px; }
-.dash label { font-size: 13px; color: #404040; }
-.dash .btn { display: inline-flex; align-items: center; gap: 6px; background: #171717; color: #fff; border-radius: 6px; padding: 7px 14px; font-size: 14px; cursor: pointer; border: 1px solid #171717; }
-.dash .btn-ghost { background: #fff; color: #171717; }
-.dash .btn-danger { background: #9f1d1d; border-color: #9f1d1d; }
-.dash .card { background: #fff; border: 1px solid #e5e5e2; border-radius: 10px; padding: 18px; }
-.dash table { width: 100%; font-size: 13px; border-collapse: collapse; }
-.dash th { text-align: left; font-weight: 600; color: #525252; border-bottom: 1px solid #e5e5e2; padding: 6px 8px; }
-.dash td { border-bottom: 1px solid #f0f0ee; padding: 6px 8px; vertical-align: top; }
-.dash .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
-.dash .k-verified { color: #166534; } .dash .k-inferred { color: #92400e; } .dash .k-proposed { color: #1e40af; }
-.dash h1 { font-size: 22px; font-weight: 650; } .dash h2 { font-size: 16px; font-weight: 650; margin-bottom: 10px; }
-.dash .muted { color: #737373; font-size: 13px; }
+/* Dark mode is driven by the `.dark` class on <html> (set before paint, see ThemeScript). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ------------------------------------------------------------------ design tokens (admin) */
+:root {
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --surface-3: #ececee;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --fg: #0a0a0b;
+  --fg-2: #3f3f46;
+  --muted: #71717a;
+  --subtle: #a1a1aa;
+  --accent: #5b5bd6;
+  --accent-hover: #4d4dc6;
+  --accent-fg: #ffffff;
+  --accent-soft: #eeeefc;
+  --success: #15803d;
+  --success-soft: #e9f7ee;
+  --warning: #b45309;
+  --warning-soft: #fdf3e2;
+  --danger: #dc2626;
+  --danger-soft: #fdecec;
+  --info: #2563eb;
+  --info-soft: #e8f0fe;
+  --ring: rgb(91 91 214 / 0.35);
+  --shadow-sm: 0 1px 2px rgb(16 16 24 / 0.05);
+  --shadow-md: 0 1px 2px rgb(16 16 24 / 0.04), 0 4px 12px rgb(16 16 24 / 0.06);
+  --shadow-lg: 0 10px 30px rgb(16 16 24 / 0.12), 0 2px 6px rgb(16 16 24 / 0.06);
+}
+.dark {
+  --bg: #0b0b0d;
+  --surface: #121215;
+  --surface-2: #18181c;
+  --surface-3: #222227;
+  --border: #26262c;
+  --border-strong: #34343b;
+  --fg: #f4f4f5;
+  --fg-2: #d4d4d8;
+  --muted: #9a9aa5;
+  --subtle: #6b6b75;
+  --accent: #7c7cf2;
+  --accent-hover: #8d8df5;
+  --accent-fg: #ffffff;
+  --accent-soft: #1e1e3a;
+  --success: #4ade80;
+  --success-soft: #10291a;
+  --warning: #fbbf24;
+  --warning-soft: #2e230b;
+  --danger: #f87171;
+  --danger-soft: #331515;
+  --info: #60a5fa;
+  --info-soft: #102340;
+  --ring: rgb(124 124 242 / 0.45);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-md: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 14px rgb(0 0 0 / 0.35);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.55);
+}
+.app { color-scheme: light; }
+.dark .app { color-scheme: dark; }
+body:has(> .app) { background: var(--bg); }
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --shadow-xs: var(--shadow-sm);
+  --shadow-card: var(--shadow-md);
+  --shadow-pop: var(--shadow-lg);
+  --animate-fade-in: fade-in 0.18s ease-out;
+  --animate-slide-up: slide-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-shimmer: shimmer 1.6s linear infinite;
+}
+
+@keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes slide-up { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+@keyframes shimmer { from { background-position: -400px 0 } to { background-position: 400px 0 } }
+
+/* ------------------------------------------------------------------ admin base (scoped: never touches client previews) */
+@layer base {
+  .app {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  .app ::selection { background: var(--accent-soft); color: var(--fg); }
+  .app :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .app h1 { font-size: 22px; line-height: 1.25; font-weight: 650; letter-spacing: -0.015em; }
+  .app h2 { font-size: 15px; font-weight: 600; letter-spacing: -0.005em; }
+  .app h3 { font-size: 14px; font-weight: 600; }
+  .app code { font-family: var(--font-mono); font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
+  .app a { color: inherit; }
+  .app hr { border-color: var(--border); }
+  /* Grid items default to min-width:auto and can push the page wider than a phone; any grid-cols-* utility overrides this. */
+  .app .grid { grid-template-columns: minmax(0, 1fr); }
+  .app .panel-title > * { min-width: 0; }
+}
+
+@layer components {
+  /* form controls */
+  .app .input, .app .select, .app .textarea,
+  .app input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):not([type=range]):not(.unstyled),
+  .app select:not(.unstyled), .app textarea:not(.unstyled) {
+    width: 100%; background: var(--surface); color: var(--fg); border: 1px solid var(--border-strong);
+    border-radius: 8px; padding: 7px 11px; font-size: 14px; line-height: 1.4; box-shadow: var(--shadow-sm);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .app input::placeholder, .app textarea::placeholder { color: var(--subtle); }
+  .app input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):focus,
+  .app select:focus, .app textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+  .app select:not(.unstyled) { appearance: none; padding-right: 30px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
+  .app input[type=checkbox], .app input[type=radio] { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
+  .app input[type=file] { font-size: 13px; color: var(--muted); }
+  .app input[type=file]::file-selector-button { margin-right: 10px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--fg); border-radius: 7px; padding: 6px 11px; font-weight: 500; cursor: pointer; }
+  .app input[type=color] { width: 100%; height: 36px; padding: 3px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); cursor: pointer; }
+  .app label { font-size: 13px; color: var(--fg-2); font-weight: 500; }
+  .app .field { display: grid; gap: 6px; }
+  .app .hint { font-size: 12px; color: var(--muted); font-weight: 400; }
+
+  /* buttons */
+  .app .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap;
+    height: 34px; padding: 0 14px; border-radius: 8px; font-size: 13.5px; font-weight: 550; cursor: pointer;
+    background: var(--fg); color: var(--bg); border: 1px solid transparent; box-shadow: var(--shadow-sm);
+    transition: background .15s, border-color .15s, color .15s, transform .05s, opacity .15s; text-decoration: none;
+  }
+  .app .btn:hover { opacity: .9; }
+  .app .btn:active { transform: translateY(1px); }
+  .app .btn:disabled, .app .btn[aria-disabled=true] { opacity: .5; cursor: not-allowed; }
+  .app .btn svg { width: 16px; height: 16px; flex: none; }
+  .app .btn-primary { background: var(--accent); color: var(--accent-fg); }
+  .app .btn-primary:hover { background: var(--accent-hover); opacity: 1; }
+  .app .btn-ghost, .app .btn-secondary { background: var(--surface); color: var(--fg); border-color: var(--border-strong); }
+  .app .btn-ghost:hover, .app .btn-secondary:hover { background: var(--surface-2); opacity: 1; }
+  .app .btn-quiet { background: transparent; color: var(--fg-2); box-shadow: none; }
+  .app .btn-quiet:hover { background: var(--surface-2); opacity: 1; }
+  .app .btn-danger { background: var(--danger); color: #fff; }
+  .app .btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; border-radius: 7px; }
+  .app .btn-icon { width: 34px; padding: 0; }
+  .app .btn-sm.btn-icon { width: 28px; }
+
+  /* surfaces */
+  .app .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); padding: 20px; }
+  .app .card-flush { padding: 0; overflow: hidden; }
+  .app .panel-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+
+  /* tables */
+  .app table { width: 100%; font-size: 13px; border-collapse: separate; border-spacing: 0; }
+  .app th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); background: var(--surface-2); padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .app th:first-child { border-top-left-radius: 8px; } .app th:last-child { border-top-right-radius: 8px; }
+  .app td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .app tbody tr { transition: background .12s; }
+  .app tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+  .app tbody tr:last-child td { border-bottom: 0; }
+  .app .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+
+  /* badges */
+  .app .badge { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--surface-2); color: var(--fg-2); border: 1px solid var(--border); }
+  .app .badge-dot::before { content: ""; width: 6px; height: 6px; border-radius: 99px; background: currentColor; }
+  .app .badge-success, .app .k-verified { background: var(--success-soft); color: var(--success); border-color: transparent; }
+  .app .badge-warning, .app .k-inferred { background: var(--warning-soft); color: var(--warning); border-color: transparent; }
+  .app .badge-danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+  .app .badge-info, .app .k-proposed { background: var(--info-soft); color: var(--info); border-color: transparent; }
+  .app .badge-accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+  .app .muted { color: var(--muted); font-size: 13px; }
+  .app .link { color: var(--accent); text-decoration: none; font-weight: 500; }
+  .app .link:hover { text-decoration: underline; }
+  .app .kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; color: var(--muted); background: var(--surface); }
+
+  .app .skeleton { border-radius: 8px; background: linear-gradient(90deg, var(--surface-2) 0, var(--surface-3) 50%, var(--surface-2) 100%); background-size: 800px 100%; animation: var(--animate-shimmer); }
+  .app .scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app *, .app *::before, .app *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}
+
+.app [id] { scroll-margin-top: 120px; }
