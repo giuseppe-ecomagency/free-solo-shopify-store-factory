@@ -54,8 +54,10 @@ le prove. Per la validazione uso uno store di prova separato. Per lo store di sv
 
 1. https://www.shopify.com/partners → crea un account Partner (gratuito).
 2. **Stores → Add store → Development store**, scopo "test", nome a piacere.
-3. Dimmi il dominio `.myshopify.com`: preparo il caricamento del tema **non pubblicato** (approvazione umana prima di
-   ogni pubblicazione) e il confronto visivo con l'anteprima.
+3. Nella dashboard Free Solo apri un progetto → **Esporta** → scarica lo ZIP del tema.
+4. Nello store di sviluppo: **Negozio online → Temi → Aggiungi tema → Carica file ZIP**. Non pubblicarlo.
+5. Dimmi il dominio `.myshopify.com` e il nome del tema caricato: eseguo il confronto visivo desktop/mobile con
+   l'anteprima e ti riporto le differenze.
 
 ## 5. Brand reali autorizzati
 

@@ -97,6 +97,14 @@ Script `scripts/online-smoke.mjs`, contro https://free-solo-store-factory.vercel
 | Screenshot di ogni pagina (chiaro 1440 px, scuro, mobile 390 px) | ✅ controllati a vista; nessuno scorrimento orizzontale su mobile |
 | Anteprime clienti (moda editoriale, alimentare) a 1440 e 390 px | ✅ controllate a vista; segnaposto ridisegnati |
 
+## Nucleo commerciale (10/12/2026 sera)
+
+- `npx tsc --noEmit` pulito · `npx eslint .` 0 errori · `npm test` **218/218** · `npx playwright test` **20/20** · Theme Check 0 problemi · `npm run build` OK · CI GitHub verde (`695d731`).
+- Screenshot reali (dev server, 1440 e 390 px, anche con "riduci movimento" e senza JavaScript) di 5 anteprime: 5 sequenze di sezioni diverse, 4 tipi di hero; nessuno scorrimento orizzontale, un solo H1, nessun elemento cliccabile sotto 44 px, 0 errori in console. Immagini **sintetiche**: non è una prova con brand reali.
+- Online (Vercel): un'anteprima esistente si apre con il nuovo codice, 200, 0 errori, nessuno scorrimento orizzontale a 1440 e 390.
+- Benchmark `npm run bench -- 1,10,100 4` (SQLite locale, brand fittizi, nessuna AI): 1 anteprima 0,4 s · 10 in 0,65 s (65 ms l'una) · 100 in 31,9 s (319 ms l'una) · 100 temi esportati (5.533 file) in 77 ms · 0 errori. Il tempo per anteprima cresce con il numero di progetti: da ottimizzare il confronto di somiglianza prima di volumi molto alti.
+- Store Shopify: creato un PreviewStore isolato di prova (non lo store reale), ma il tema **non è stato caricato** (il canale disponibile richiede di riscrivere a mano 130 kB di file). Validazione Shopify ancora da fare: vedi `OPERAZIONI_MANUALI.md` §4.
+
 ## Non testato
 - Attività reali (nessun materiale autorizzato fornito), fornitori AI reali, upload e confronto su Shopify, caricamento di immagini dell'operatore su Storage dalla dashboard online, login con la password vera. Vedi STATO.md.
 

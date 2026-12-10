@@ -1,9 +1,9 @@
-# Stato del progetto — 10 dicembre 2026 (aggiornato dopo la riprogettazione dell'interfaccia)
+# Stato del progetto — 10 dicembre 2026 (aggiornato dopo il nucleo commerciale: Social DNA, reference, layout, copy, QA a 6 dimensioni)
 
 Repository: https://github.com/giuseppe-ecomagency/free-solo-shopify-store-factory (privato) · App: https://free-solo-store-factory.vercel.app (Vercel, regione fra1) · Database: Supabase `free-solo-store-factory` (eu-central-1).
 
 Legenda: **Implementato** (codice presente) · **Testato** (test automatici superati) · **Deployato** · **Dati reali** (provato con un'attività reale autorizzata) · **Simulato** · **Bloccato** · **Non implementato**.
-Ultimo controllo completo il 10/12: 78 test unitari, 19 E2E Playwright, Theme Check 0 problemi, build OK, deploy Vercel del commit `4454b2b`.
+Ultimo controllo completo il 10/12 sera: 218 test unitari, 20 E2E Playwright, ESLint 0 errori, Theme Check 0 problemi, build OK, CI verde, deploy Vercel del commit `695d731`.
 
 **Nessuna funzione è ancora stata provata su un'attività reale**: tutte le prove usano brand inventati (dichiarati come tali). Serve materiale autorizzato dall'utente.
 
@@ -24,6 +24,12 @@ Ultimo controllo completo il 10/12: 78 test unitari, 19 E2E Playwright, Theme Ch
 | Altri settori (21 profili: beauty, gioielli, food, arredamento…) | ✅ | ✅ E2E 5 settori | ✅ | ❌ | |
 | AI Creative Director (8 stili, contrasto WCAG, CRO) | ✅ | ✅ | ✅ | ❌ | |
 | **Anteprime differenti e coerenti col brand** | ✅ punteggio di coerenza (nome, logo, colori, font, lingua, settore, prodotti, hero) + somiglianza con le altre anteprime (colori, tipografia, stile, struttura, testi) | ✅ unit (3 brand diversi: somiglianza 33-39%, limite 82%) | ✅ | ❌ | eseguito in ogni QA; oltre l'82% l'anteprima **non supera il QA** e viene rigenerata con uno stile creativo diverso (max 2 volte); verificato online: le 2 anteprime di prova (stessi dati) risultano simili al 92% e sono state segnalate |
+| **Social DNA Engine** (analisi di ogni immagine: palette, luce, contrasto, composizione, spazio negativo, soggetto; coerenza del feed; testi: tono, temi, storytelling, materiali/luoghi/processi; frasi reali del brand salvate con la fonte) | ✅ | ✅ unit (39 test, immagini sintetiche) | ✅ | ❌ | nessuna deduzione presentata come fatto: tono/target/posizionamento sono "dedotti" con motivazione |
+| **Instagram tramite API ufficiale** (Graph `business_discovery`, nessuno scraping) | ✅ | ✅ solo con risposte registrate | ✅ | ❌ | **bloccato**: servono `INSTAGRAM_GRAPH_TOKEN` e `INSTAGRAM_BUSINESS_ID` (account Meta business) |
+| **Visual Reference Engine** (18 schemi originali per settore + analisi di URL di reference: rispetta robots.txt, conserva solo caratteristiche astratte) | ✅ | ✅ unit (verifica che non vengano salvati HTML, testi o URL di immagini) | ✅ | ❌ | |
+| **Grammatica di layout** (struttura della home diversa per brand: 6 hero, griglie uniformi/feature/sfalsate/carosello, collezioni immersive, lookbook con hotspot, shop the look, citazione, capitoli, menu mega/minimale, info prodotto fissa, barra acquisto mobile, animazioni di comparsa che rispettano "riduci movimento") | ✅ anteprima + equivalente Liquid | ✅ unit + Theme Check + screenshot 1440/390 di 5 brand (5 strutture diverse, 4 hero diversi) | ✅ | ❌ | hero cinematografico/mosaico e lookbook solo con foto reali |
+| **Sartorial Copy Engine** (fatti estratti dai testi del brand, modelli per famiglia e tono, scarto di cliché e affermazioni non dimostrate, provenienza per ogni testo) | ✅ | ✅ unit (50 test su 24 brand inventati) | ✅ | ❌ | rifinitura AI opzionale, controllata e annullata se inventa qualcosa; senza fornitore AI resta deterministico |
+| **QA in 6 dimensioni** (funzionale, visiva, coerenza brand, copy, commerciale, compatibilità Shopify) + **"Pronta per l'invio al cliente"** | ✅ | ✅ unit (34 test) + E2E | ✅ | ❌ | richiede: zero blocchi, zero immagini segnaposto o senza autorizzazione, **revisione visiva umana** della versione esatta; i punteggi estetici sono indicatori, non garanzie |
 | Anteprima navigabile (home, collezioni, prodotto, ricerca, carrello demo) | ✅ | ✅ E2E desktop + mobile | ✅ | ❌ | |
 | Link privati, revoca, rotazione, scadenza 90 gg, noindex | ✅ | ✅ unit + E2E + online | ✅ | — | |
 | Editor completo (colori, font, sezioni, testi, versioni) | ✅ | ✅ E2E | ✅ | — | |
