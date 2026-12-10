@@ -18,8 +18,24 @@ export const EDITABLE_FIELDS: Record<string, string[]> = {
   "shop-the-look": ["heading"],
   "announcement-bar": ["text"],
   "trust-badges": ["heading"],
+  // layout-grammar sections (P0 dynamic design)
+  "immersive-collection": ["heading"],
+  "lookbook-hotspots": ["heading", "text"],
+  "pull-quote": ["eyebrow", "quote", "attribution"],
+  "editorial-chapters": ["heading"],
+  "collection-list": ["heading"],
 };
-const MAX: Record<string, number> = { heading: 120, subheading: 240, button_label: 40, text: 2000 };
+/** Italian labels for every editable key (dashboards fall back to the key when a label is missing). */
+export const FIELD_LABELS: Record<string, string> = {
+  heading: "Titolo",
+  subheading: "Sottotitolo",
+  button_label: "Testo del pulsante",
+  text: "Testo",
+  eyebrow: "Occhiello",
+  quote: "Citazione (solo parole del brand)",
+  attribution: "Attribuzione",
+};
+const MAX: Record<string, number> = { heading: 120, subheading: 240, button_label: 40, text: 2000, eyebrow: 80, quote: 400, attribution: 120 };
 
 export type SectionOp =
   | { op: "save"; sectionId: string; fields: Record<string, string> }

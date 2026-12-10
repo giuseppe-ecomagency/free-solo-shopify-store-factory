@@ -226,6 +226,11 @@ export const SECTION_TYPES = [
   "main-search",
   "main-cart",
   "main-page",
+  // P0 dynamic design: layout-grammar sections
+  "immersive-collection",
+  "lookbook-hotspots",
+  "pull-quote",
+  "editorial-chapters",
 ] as const;
 export const SectionType = z.enum(SECTION_TYPES);
 export type SectionType = z.infer<typeof SectionType>;

@@ -8,7 +8,8 @@ import { contrast, ensureContrast, isNeutral, lightness, mix, saturation } from 
 import { getIndustry, type IndustryProfile } from "../industry/registry";
 import { FASHION_SUBSECTORS, POSITIONING_COPY } from "../fashion/engine";
 import { ARCHETYPES, FONT_LIBRARY, getArchetype, matchFont, type Archetype } from "./archetypes";
-import { HERO_COPY, t } from "../i18n/strings";
+import { composeCopy, type SartorialCopy } from "../copy/engine";
+import type { ProductLike } from "../copy/facts";
 
 function hash(s: string) {
   let h = 0;
@@ -21,7 +22,12 @@ export interface CreativeDecision {
   tokens: DesignTokens;
   rationale: string[];
   cro: string[];
-  copy: { headline: string; sub: string; ctaKey: "cta.shop" | "cta.discover" | "cta.explore" | "cta.book"; announcement: string; story: { eyebrow: string; heading: string; text: string } };
+  /**
+   * Copy from the Sartorial Copy Engine (src/lib/copy/engine.ts). Backward compatible: headline, sub,
+   * ctaKey, announcement, story{eyebrow,heading,text} keep their meaning; the other fields are additions
+   * (story.paragraphs, ctaLabel, sections, collections, products, microcopy, provenance per slot, facts…).
+   */
+  copy: SartorialCopy;
 }
 
 export function chooseArchetype(dna: BrandDNA, industry: IndustryProfile, override?: string): { a: Archetype; why: string } {
@@ -29,8 +35,26 @@ export function chooseArchetype(dna: BrandDNA, industry: IndustryProfile, overri
   const fs = FASHION_SUBSECTORS.find((s) => s.id === dna.subsector?.value);
   if (fs) return { a: getArchetype(fs.archetype), why: `sottosettore moda: ${fs.label}` };
   if (dna.positioning?.value === "luxury") return { a: getArchetype("editorial-luxe"), why: "posizionamento luxury" };
-  // palette-driven tie-break among industry preferences
   const prefs = industry.archetypes.map(getArchetype);
+  // Social DNA: brand-evidenced style signals (inferred, not sector proposals) pick among the industry preferences
+  const ss = dna.styleSignals;
+  if (ss && ss.prov.kind === "inferred" && prefs.length > 1) {
+    const v = ss.value, ph = v.photography ?? {};
+    const AFF: Record<string, (string | boolean | undefined)[]> = {
+      "editorial-luxe": [v.heroStyle === "editorial" || v.heroStyle === "type-led", v.density === "airy", v.motion === "still", v.gridStyle === "editorial"],
+      "street-bold": [v.heroStyle === "cinematic" || v.heroStyle === "mosaic", v.density === "dense", v.motion === "expressive", (ph.contrast ?? 0) > 0.5],
+      "modern-minimal": [v.heroStyle === "split", v.gridStyle === "uniform", v.storytelling === "product-first", v.density === "balanced"],
+      "soft-feminine": [v.storytelling === "lookbook-first", v.density === "airy", (ph.warmth ?? 0) > 0.2, (ph.brightness ?? 0) > 0.6],
+      "warm-artisan": [v.storytelling === "craft-first", v.storytelling === "story-first", (ph.warmth ?? 0) > 0.15, ph.subject === "detail"],
+      "fresh-organic": [v.density === "airy", v.storytelling === "story-first", (ph.brightness ?? 0) > 0.62, (ph.warmth ?? 0) < 0.15],
+      "tech-clean": [v.heroStyle === "split", v.gridStyle === "uniform", v.storytelling === "product-first", ph.subject === "product"],
+      "playful-color": [v.heroStyle === "mosaic", v.motion === "expressive", (ph.saturation ?? 0) > 0.55],
+    };
+    const score = (id: string) => (AFF[id] ?? []).filter(Boolean).length;
+    const best = [...prefs].sort((x, y) => score(y.id) - score(x.id))[0];
+    if (score(best.id) >= 2 && score(best.id) > score(prefs[0].id)) return { a: best, why: `stile delle immagini/testi del brand (${[v.heroStyle, v.density, v.storytelling].filter(Boolean).join(", ")})` };
+  }
+  // palette-driven tie-break among industry preferences
   const sat = dna.palette.length ? dna.palette.slice(0, 4).reduce((a, p) => a + saturation(p.value), 0) / Math.min(4, dna.palette.length) : 0.3;
   if (sat > 0.55 && prefs.some((p) => p.id === "playful-color" || p.id === "street-bold")) {
     const a = prefs.find((p) => p.id === "playful-color" || p.id === "street-bold")!;
@@ -86,29 +110,8 @@ export function buildTokens(dna: BrandDNA, a: Archetype, industry: IndustryProfi
   };
 }
 
-export function buildCopy(dna: BrandDNA, industry: IndustryProfile, locale: Locale) {
-  const brand = dna.name.value;
-  const pos = dna.positioning?.value ?? "mid";
-  const key = pos === "luxury" ? "luxury" : industry.id;
-  const pack = HERO_COPY[locale]?.[key] ?? HERO_COPY[locale]?.default ?? HERO_COPY.it.default;
-  const h = hash(brand);
-  const fill = (s: string) => s.replace(/\{brand\}/g, brand);
-  const headline = dna.tagline?.value && dna.tagline.value.length <= 70 ? dna.tagline.value : fill(pack.h[h % pack.h.length]);
-  const sub = fill(pack.s[h % pack.s.length]);
-  const ctaKey = (POSITIONING_COPY[pos].cta === "discover" ? "cta.discover" : industry.id === "furniture" ? "cta.explore" : "cta.shop") as CreativeDecision["copy"]["ctaKey"];
-  const usp = industry.usps.slice(0, 2).map((u) => t(locale, u)).join(" · ");
-  const storyText = dna.description?.value
-    ? dna.description.value.slice(0, 420)
-    : locale === "it"
-      ? `Qui racconteremo la storia di ${brand}: origine, persone e scelte che rendono unici i prodotti. Testo da completare con il brand.`
-      : `This is where ${brand}'s story will be told: origins, people and choices. Copy to be completed with the brand.`;
-  return {
-    headline,
-    sub,
-    ctaKey,
-    announcement: usp,
-    story: { eyebrow: locale === "it" ? "La nostra storia" : "Our story", heading: locale === "it" ? `Il mondo di ${brand}` : `The world of ${brand}`, text: storyText },
-  };
+export function buildCopy(dna: BrandDNA, industry: IndustryProfile, locale: Locale, ctx: CopyContext = {}): SartorialCopy {
+  return composeCopy({ dna, locale, industry, products: ctx.products, collections: ctx.collections });
 }
 
 export function croStrategy(dna: BrandDNA, industry: IndustryProfile): string[] {
@@ -127,7 +130,13 @@ export function croStrategy(dna: BrandDNA, industry: IndustryProfile): string[] 
   return out;
 }
 
-export function decide(dna: BrandDNA, locale: Locale, override?: string): CreativeDecision {
+/** Optional catalog context for copy: documented products (facts) and collection titles to describe. */
+export interface CopyContext {
+  products?: ProductLike[];
+  collections?: { title: string; kind?: string }[];
+}
+
+export function decide(dna: BrandDNA, locale: Locale, override?: string, copyCtx: CopyContext = {}): CreativeDecision {
   const industry = getIndustry(dna.industry.value);
   const { a, why } = chooseArchetype(dna, industry, override);
   const { tokens, notes } = buildTokens(dna, a, industry);
@@ -136,6 +145,6 @@ export function decide(dna: BrandDNA, locale: Locale, override?: string): Creati
     tokens,
     rationale: [`Archetipo ${a.label}: ${why}. ${a.rationale}`, ...notes, `Font: ${tokens.typography.heading.family} / ${tokens.typography.body.family}`, dna.imagery?.value.productOrientation ? `Formato immagini ${tokens.imageRatio} (dalle ${dna.imagery.value.sample} foto prodotto del brand)` : `Formato immagini ${tokens.imageRatio} (tipico del settore ${industry.label})`],
     cro: croStrategy(dna, industry),
-    copy: buildCopy(dna, industry, locale),
+    copy: buildCopy(dna, industry, locale, copyCtx),
   };
 }

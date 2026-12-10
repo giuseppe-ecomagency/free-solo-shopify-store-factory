@@ -142,9 +142,32 @@ test("QA with real browser screenshots", async ({ page }) => {
     await expect(page.getByText(/Punteggio \d+/)).toBeVisible({ timeout: 120_000 });
     await expect(page.getByText(/browser: ok/)).toBeVisible();
     await expect(page.locator('img[alt="desktop home"]')).toBeVisible();
+    // six Commercial QA dimensions + ready-to-send gate (placeholder images ⇒ never ready)
+    for (const dim of ["Functional QA", "Visual QA", "Brand Coherence QA", "Copywriting QA", "Commercial QA", "Shopify Compatibility QA"]) await expect(page.locator("#qa h3", { hasText: dim })).toBeVisible();
+    await expect(page.getByTestId("ready-to-send")).toContainText("Non pronta per l’invio al cliente");
+    await expect(page.getByTestId("ready-to-send")).toContainText("immagini segnaposto");
+    await expect(page.getByText("Punteggi automatici = indicatori, non garanzie")).toBeVisible();
     const txt = await page.locator("#qa").innerText();
     fs.appendFileSync("artifacts/qa.txt", `${key}\n${txt}\n\n`);
   }
+});
+
+test("human visual review: recorded per version, still not ready with placeholder images", async ({ page }) => {
+  await login(page);
+  await page.goto(created.fashion.projectUrl);
+  const review = page.locator("#review");
+  await review.getByLabel("Nota del revisore (obbligatoria)").fill("Hero da rivedere: immagini segnaposto");
+  await review.getByRole("button", { name: "Richiede modifiche" }).click();
+  await expect(page.locator("#review")).toContainText("Richiede modifiche v");
+  await expect(page.getByTestId("ready-to-send")).toContainText("richiede modifiche");
+  // approval needs every check + a note
+  for (const box of await page.locator('#review input[name="checks"]').all()) await box.check();
+  await page.locator("#review").getByLabel("Nota del revisore (obbligatoria)").fill("Verificate home, collezione e prodotto su desktop e mobile");
+  await page.locator("#review").getByRole("button", { name: "Approva" }).click();
+  await expect(page.locator("#review")).toContainText("Approvata v");
+  // the human review alone is not enough: placeholder images keep it not ready to send
+  await expect(page.getByTestId("ready-to-send")).toContainText("Non pronta per l’invio al cliente");
+  await expect(page.getByTestId("ready-to-send")).toContainText("immagini segnaposto");
 });
 
 test("export bundle contains a complete Shopify theme", async ({ page }) => {
@@ -162,7 +185,7 @@ test("export bundle contains a complete Shopify theme", async ({ page }) => {
   fs.writeFileSync("artifacts/fashion-bundle.zip", buf);
 });
 
-test("sales assets: blocked without sender/price list, then approvable", async ({ page }) => {
+test("sales assets: blocked without sender/price list, and not approvable until ready to send", async ({ page }) => {
   await login(page);
   await page.goto(created.fashion.projectUrl);
   await page.getByRole("button", { name: "Prepara materiali" }).click();
@@ -183,15 +206,16 @@ test("sales assets: blocked without sender/price list, then approvable", async (
   await expect(page.locator("#sales pre")).toContainText(created.fashion.previewPath);
   await expect(page.locator("#sales")).not.toContainText("Mittente non configurato");
   await page.locator("#sales").screenshot({ path: `${SHOTS}/fashion-sales.png` });
+  await expect(page.locator("#sales")).toContainText("Non pronta per l’invio al cliente");
   await page.goto("/dashboard/sales");
-  const box = page.locator('input[name="ids"]:not([disabled])').first();
-  await box.check();
-  await page.getByLabel(/Nota di approvazione/).fill("Verificati dati e link");
-  await page.getByRole("button", { name: "Approva selezionati" }).click();
-  await expect(page.getByText(/Approvati 1/)).toBeVisible();
+  // placeholder images ⇒ not "ready to send" ⇒ no selectable materials, nothing exported for outreach
+  await expect(page.getByLabel(/Nota di approvazione/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approva selezionati" })).toBeVisible();
+  await expect(page.locator('input[name="ids"]:not([disabled])')).toHaveCount(0);
+  await expect(page.getByText(/Non pronta per l’invio al cliente/).first()).toBeVisible();
   const csv = await (await page.request.get("/api/handoff")).text();
   expect(csv).toContain("nome;fonte;sito");
-  expect(csv).toContain("Atelier Nebbia");
+  expect(csv).not.toContain("Atelier Nebbia");
 });
 
 test("batch: dedup + worker processes the queue", async ({ page }) => {

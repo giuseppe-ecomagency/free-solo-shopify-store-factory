@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- fetch mocks in tests */
 /**
  * Cloudflare Workers AI provider: request shape and fallback, with fetch MOCKED (no network).
  * This verifies the integration code, not the live service (see scripts/ai-probe.ts for that).

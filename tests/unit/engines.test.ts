@@ -91,7 +91,7 @@ describe("Visual QA (static)", () => {
 });
 
 describe("Sales Asset Engine", () => {
-  it("never invents facts, blocks without sender/price list, approves only when clean", async () => {
+  it("never invents facts, blocks without sender/price list, approves only when clean and ready to send", async () => {
     const pid = await createProject(withPolicy(jewelryInput));
     await generate(pid);
     await runQa(pid, { screenshots: false });
@@ -109,8 +109,12 @@ describe("Sales Asset Engine", () => {
     expect(b.message.body).toContain(b.previewUrl);
     expect(b.proposal.total).toBe(1000);
     for (const o of b.observations) expect(o.source).toBeTruthy();
+    // clean materials but the preview is not "ready to send" (placeholder images, no human visual review):
+    // approval is refused (the full ready path is covered in tests/unit/qa-gate.test.ts)
     const ap = await approveAssets([b.id], "verificato");
-    expect(ap.approved).toEqual([b.id]);
+    expect(ap.approved).toEqual([]);
+    expect(ap.refused[0].reason).toMatch(/Non pronta per l’invio/);
+    expect(ap.refused[0].reason).toMatch(/segnaposto/);
   });
   it("escapes HTML in the proposal", async () => {
     const pid = await createProject({ kind: "manual", manual: { name: "<script>alert(1)</script> Moda", industryHint: "fashion" }, assetPolicy: "placeholders-only" });

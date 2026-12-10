@@ -1,4 +1,4 @@
-import { Globe, ImageIcon, Info, Languages, Palette, ShieldCheck, ShoppingBag, Sparkles, Type } from "lucide-react";
+import { AtSign, Globe, ImageIcon, Info, Languages, Palette, ShieldCheck, ShoppingBag, Sparkles, Type } from "lucide-react";
 import type { ReactNode } from "react";
 import { INDUSTRIES } from "@/lib/industry/registry";
 import { ARCHETYPES } from "@/lib/creative/archetypes";
@@ -71,7 +71,27 @@ export default function NewStore() {
             </div>
           </Step>
 
-          <Step n={5} icon={<Palette />} title="Stile creativo" description="Lascia la scelta automatica oppure imponi una direzione visiva.">
+          <Step n={5} icon={<AtSign />} title="Materiali social autorizzati" description="Social DNA: analizziamo luce, colori, composizione, soggetti e tono di voce dei contenuti del brand. Nessuna pagina social viene letta in automatico: carica materiali autorizzati o usa la Graph API con il tuo token.">
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="field md:col-span-2 rounded-xl border border-dashed border-border-strong bg-surface-2 p-4">Post, foto di campagna, pagine di catalogo o linee guida esportate come immagini (il totale con le immagini sopra resta max 4 MB)<ImageInput name="socialImages" budgetBytes={2_500_000} /></label>
+              <label className="field">Tipo di materiale
+                <select name="socialImageKind"><option value="social">Post / foto social del brand</option><option value="screenshot">Screenshot profilo / griglia</option><option value="catalog">Pagine di catalogo</option><option value="guidelines">Linee guida / moodboard</option></select>
+              </label>
+              <label className="field">Username Instagram (facoltativo)<input name="instagramUsername" maxLength={60} placeholder="@nomebrand" pattern="@?[A-Za-z0-9._]{1,30}" /></label>
+              <label className="field md:col-span-2">Testi social (bio, didascalie, export): un testo per blocco, separati da una riga vuota o da ---
+                <textarea name="socialTexts" rows={6} maxLength={40000} placeholder={"Bio del profilo…\n\nDidascalia del post 1 #hashtag\n---\nDidascalia del post 2"} />
+              </label>
+              <label className="flex items-start gap-2.5 !font-normal"><input type="checkbox" name="socialFirstIsBio" className="mt-0.5" /> Il primo blocco è la bio del profilo</label>
+              <label className="flex items-start gap-2.5 !font-normal"><input type="checkbox" name="instagramGraph" defaultChecked className="mt-0.5" /> Leggi il profilo con la Instagram Graph API (solo account Business/Creator, token dell’operatore configurato sul server)</label>
+              <label className="flex items-start gap-2.5 rounded-lg bg-surface-2 p-3 !font-normal md:col-span-2"><input type="checkbox" name="socialRights" className="mt-0.5" /> Dichiaro che questi materiali sono del brand o che ho l’autorizzazione del titolare a usarli per l’analisi e la demo</label>
+            </div>
+          </Step>
+
+          <Step n={6} icon={<Palette />} title="Stile creativo" description="Lascia la scelta automatica oppure imponi una direzione visiva.">
+            <label className="field">Siti di riferimento (facoltativi, max 5 URL https, uno per riga)
+              <textarea name="referenceUrls" rows={3} className="font-mono !text-[13px]" placeholder={"https://www.riferimento-1.example\nhttps://www.riferimento-2.example"} />
+              <span className="hint">Solo ispirazione: leggiamo la struttura astratta (sezioni, griglia, gerarchia, spazio bianco) rispettando robots.txt. Testi, immagini e codice non vengono mai copiati né salvati.</span>
+            </label>
             <fieldset className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-5">
               <legend className="sr-only">Stile creativo</legend>
               <label className="group relative grid cursor-pointer gap-2 rounded-xl border border-border bg-surface p-2.5 !font-normal transition-all hover:border-border-strong has-[:checked]:border-accent has-[:checked]:ring-2 has-[:checked]:ring-[var(--ring)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">

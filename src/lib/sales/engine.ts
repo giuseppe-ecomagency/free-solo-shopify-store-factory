@@ -4,7 +4,9 @@
  * Rules (aligned with Client Radar's Compliance Engine):
  *  - messages use only verified observations with their source; inferences are labelled as such;
  *  - sender identified, source of data declared, opt-out sentence always present;
- *  - prices only from the operator's price list; nothing is ever sent automatically (status = bozza).
+ *  - prices only from the operator's price list; nothing is ever sent automatically (status = bozza);
+ *  - approval (and any export that prepares outreach) requires the project to be "Pronta per l'invio al
+ *    cliente" (Commercial QA gate + human visual review of the same spec version, see lib/qa/review.ts).
  */
 import { putAsset, readAsset } from "../assets/store";
 import sharp from "sharp";
@@ -14,6 +16,7 @@ import { latestDna, latestSpec } from "../pipeline";
 import { getSetting } from "../queue/engine";
 import { getIndustry } from "../industry/registry";
 import { escapeHtml } from "../security/sanitize";
+import { readinessFor } from "../qa/review";
 
 export interface PriceItem {
   id: string;
@@ -47,6 +50,11 @@ export interface SalesAssets {
   proposal: { items: PriceItem[]; total: number | null; currency: string; note: string; html: string };
   cta: { label: string; url: string };
   blockers: string[];
+  /** snapshot of the ready-to-send gate when the materials were prepared (re-checked live on approval/export) */
+  readiness?: { ready: boolean; reasons: string[]; specVersion: number | null; at: string };
+  approvalNote?: string;
+  approvedAt?: string;
+  approvedReviewId?: string;
   createdAt: string;
 }
 
@@ -159,6 +167,7 @@ export async function buildSalesAssets(projectId: string): Promise<SalesAssets> 
     { label: "E-commerce", value: dna.hasEcommerce.value, kind: dna.hasEcommerce.prov.kind, source: dna.hasEcommerce.prov.evidence ?? dna.hasEcommerce.prov.source },
     ...(dna.toneOfVoice ? [{ label: "Tono di voce", value: dna.toneOfVoice.value.join(", "), kind: dna.toneOfVoice.prov.kind, source: dna.toneOfVoice.prov.source }] : []),
   ];
+  const ready = await readinessFor(projectId);
   const assets: SalesAssets = {
     id: id(), projectId, specVersion: spec.version, status: "bozza", previewUrl, screenshots, mockupAssetId, summary,
     observations: obs,
@@ -167,14 +176,28 @@ export async function buildSalesAssets(projectId: string): Promise<SalesAssets> 
     proposal: { items, total, currency: items[0]?.currency ?? "EUR", note: "Prezzi dal listino dell'operatore. IVA esclusa.", html },
     cta: { label: "Richiedi un preventivo", url: s ? `mailto:${s.email}?subject=${encodeURIComponent(`Preventivo store Shopify ${dna.name.value}`)}` : "" },
     blockers,
+    readiness: { ready: ready.ready, reasons: ready.reasons, specVersion: ready.specVersion, at: nowIso() },
     createdAt: nowIso(),
   };
   await r.insert("sales_assets", { id: assets.id, tenant_id: TENANT(), project_id: projectId, spec_version: spec.version, status: "bozza", data: assets, created_at: nowIso() });
-  await audit("sales.build", projectId, { blockers: blockers.length });
+  await audit("sales.build", projectId, { blockers: blockers.length, ready: ready.ready });
   return assets;
 }
 
-/** Mass approval: only assets without blockers; never sends anything. */
+/**
+ * Why these materials cannot be approved/exported now (empty = sendable): static blockers, materials
+ * prepared for an older spec version, project not "Pronta per l'invio al cliente".
+ */
+export async function sendBlockers(row: Record<string, unknown>): Promise<string[]> {
+  const data = row.data as SalesAssets;
+  const out = [...(data.blockers ?? [])];
+  const ready = await readinessFor(String(row.project_id));
+  if (ready.specVersion != null && data.specVersion !== ready.specVersion) out.push(`Materiali preparati per v${data.specVersion}, ultima versione v${ready.specVersion}: preparare di nuovo`);
+  if (!ready.ready) out.push(`Non pronta per l’invio al cliente — ${ready.reasons.join("; ")}`);
+  return out;
+}
+
+/** Mass approval (human, with note): only assets without blockers whose project is ready to send; never sends anything. */
 export async function approveAssets(ids: string[], note: string) {
   const r = repo();
   const approved: string[] = [];
@@ -183,13 +206,27 @@ export async function approveAssets(ids: string[], note: string) {
     const row = await r.get("sales_assets", { id: aid, tenant_id: TENANT() });
     if (!row) continue;
     const data = row.data as SalesAssets;
-    if (data.blockers.length) {
-      refused.push({ id: aid, reason: data.blockers.join("; ") });
+    const why = await sendBlockers(row);
+    if (why.length) {
+      refused.push({ id: aid, reason: why.join("; ") });
       continue;
     }
-    await r.update("sales_assets", { id: aid }, { status: "approvato", data: { ...data, status: "approvato", approvalNote: note.slice(0, 500), approvedAt: nowIso() } });
+    const review = (await readinessFor(String(row.project_id))).review;
+    await r.update("sales_assets", { id: aid }, { status: "approvato", data: { ...data, status: "approvato", approvalNote: note.slice(0, 500), approvedAt: nowIso(), approvedReviewId: review?.id } });
     approved.push(aid);
   }
   await audit("sales.approve", approved.join(",").slice(0, 500), { note: note.slice(0, 200), refused: refused.length });
   return { approved, refused };
+}
+
+/**
+ * Approved materials that can still be handed to outreach (Client Radar CSV/API): the project must still
+ * be ready to send and the materials must match the current spec version (a newer version invalidates
+ * the human review, hence the approval).
+ */
+export async function sendableApprovedAssets(limit = 500) {
+  const rows = await repo().list("sales_assets", { where: { tenant_id: TENANT(), status: "approvato" }, order: "created_at desc", limit });
+  const out = [];
+  for (const row of rows) if (!(await sendBlockers(row)).length) out.push(row);
+  return out;
 }

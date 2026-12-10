@@ -1,8 +1,14 @@
 /**
- * Visual Quality Engine. Static checks on the StoreSpec + Shopify export, and browser checks with
+ * Quality Engine. Static checks on the StoreSpec + Shopify export, and browser checks with
  * Playwright on the live preview (desktop + mobile screenshots, overflow, broken images, console
- * errors, accessibility basics, performance). Produces a configurable quality score; previews below
- * threshold or with blocking issues are blocked (no sales assets) or regenerated.
+ * errors, accessibility basics, performance, above-the-fold composition, typography, image upscaling).
+ *
+ * Two layers in every report:
+ *  - legacy technical score (`score`/`passed`, one global number vs `qa_threshold`): drives the worker
+ *    chain (sales drafts) and the auto-regeneration for contrast / low distinctness, as before;
+ *  - Commercial QA (`dimensions`, version 2): six separate dimensions with their own score/status/issues
+ *    (see ./dimensions.ts) used by the "Pronta per l'invio al cliente" gate together with the human
+ *    visual review (./review.ts). Old reports without `dimensions` are shown as "legacy".
  */
 import { browserAvailable } from "../runtime";
 import { putAsset } from "../assets/store";
@@ -20,6 +26,8 @@ import type { StoreSpec as Spec } from "../schema/store";
 import { getSetting, setSetting } from "../queue/engine";
 import { ARCHETYPES } from "../creative/archetypes";
 import { getIndustry } from "../industry/registry";
+import { evaluateDimensions, type DimensionId, type DimensionResult, type ImageCensus } from "./dimensions";
+import { getThresholds } from "./review";
 
 export interface Issue {
   check: string;
@@ -44,6 +52,11 @@ export interface QaReport {
   distinctAlternative?: string;
   browser: "ok" | "skipped" | "error";
   browserNote?: string;
+  /** 2 = report with the six Commercial QA dimensions; absent = legacy single-score report */
+  version?: 2;
+  dimensions?: Record<DimensionId, DimensionResult>;
+  images?: ImageCensus;
+  createdAt?: string;
 }
 
 const WEIGHT = { blocker: 25, major: 8, minor: 2 };
@@ -190,9 +203,29 @@ export async function screenshotPreview(baseUrl: string, token: string, pages: {
             lang: doc.lang || document.querySelector("[lang]")?.getAttribute("lang") || "",
             banner: !!document.querySelector("[data-testid=demo-banner]"),
             h1: document.querySelectorAll("h1").length,
+            // checkout must stay disabled in a demo
+            checkoutEnabled: Array.from(document.querySelectorAll("button, a, input[type=submit]")).filter((e) => /checkout|cassa|procedi all|completa l.ordine|paga ora|pay now/i.test((e.textContent || (e as HTMLInputElement).value || "").trim()) && !(e as HTMLButtonElement).disabled && e.getAttribute("aria-disabled") !== "true").length,
+            navLinks: document.querySelectorAll("header a[href], nav a[href]").length,
+            screens: Math.round((doc.scrollHeight / Math.max(1, window.innerHeight)) * 10) / 10,
+            // above the fold (first viewport)
+            fold: (() => {
+              const h1 = document.querySelector("h1")?.getBoundingClientRect();
+              const cta = Array.from(document.querySelectorAll(".fs-hero .fs-btn, .fs-hero a, main .fs-btn")).map((e) => e.getBoundingClientRect()).find((r) => r.width > 0);
+              const media = document.querySelector(".fs-hero__media")?.getBoundingClientRect();
+              const vis = media ? Math.max(0, Math.min(media.bottom, window.innerHeight) - Math.max(media.top, 0)) * Math.max(0, Math.min(media.right, window.innerWidth) - Math.max(media.left, 0)) : 0;
+              return { h1: !!h1 && h1.top >= 0 && h1.bottom <= window.innerHeight, cta: !!cta && cta.top < window.innerHeight && cta.bottom > 0, media: Math.round((vis / (window.innerWidth * window.innerHeight)) * 100) };
+            })(),
+            // typography rendered
+            fonts: new Set(Array.from(document.querySelectorAll("h1, h2, h3, p, li, a, button")).filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => getComputedStyle(e).fontFamily.split(",")[0].replace(/["']/g, "").trim().toLowerCase())).size,
+            h1Size: parseFloat(getComputedStyle(document.querySelector("h1") ?? document.body).fontSize),
+            bodySize: Math.min(...Array.from(document.querySelectorAll("main p, .fs-section p")).filter((e) => (e as HTMLElement).offsetParent !== null && (e.textContent || "").trim().length > 40).map((e) => parseFloat(getComputedStyle(e).fontSize)).concat([99])),
+            // radii coherence on interactive elements and cards
+            radii: new Set(Array.from(document.querySelectorAll(".fs-btn, .fs-card__media, .fs-tile, .fs-input")).map((e) => getComputedStyle(e).borderTopLeftRadius)).size,
+            // raster images shown larger than their intrinsic size (blurry)
+            upscaled: imgs.filter((i) => i.naturalWidth > 0 && !/^data:image\/svg|\.svg(\?|$)/.test(i.currentSrc || i.src) && i.getBoundingClientRect().width > i.naturalWidth * 1.15).length,
           };
         });
-        if (m.scrollWidth > m.innerWidth + 2) issues.push({ check: "overflow", severity: "major", message: `Scroll orizzontale (${m.scrollWidth}px > ${m.innerWidth}px)`, where: `${vp.name} ${pg.path}` });
+        if (m.scrollWidth > m.innerWidth + 2) issues.push({ check: "overflow", severity: "blocker", message: `Scroll orizzontale (${m.scrollWidth}px > ${m.innerWidth}px)`, where: `${vp.name} ${pg.path || "/"}` });
         if (m.overflowEls > 0) issues.push({ check: "overflow", severity: "minor", message: `${m.overflowEls} elementi oltre il bordo`, where: `${vp.name} ${pg.path}` });
         if (m.broken.length) issues.push({ check: "images", severity: "major", message: `Immagini non caricate: ${m.broken.join(", ")}`, where: `${vp.name} ${pg.path}` });
         if (m.noAlt) issues.push({ check: "a11y", severity: "minor", message: `${m.noAlt} immagini senza alt`, where: pg.path });
@@ -202,13 +235,29 @@ export async function screenshotPreview(baseUrl: string, token: string, pages: {
         if (!m.banner) issues.push({ check: "disclaimer", severity: "blocker", message: "Banner concept dimostrativo non visibile", where: pg.path });
         if (loadMs > 6000) issues.push({ check: "performance", severity: "minor", message: `Caricamento lento ${loadMs} ms`, where: `${vp.name} ${pg.path}` });
         if (m.domNodes > 3000) issues.push({ check: "performance", severity: "minor", message: `DOM pesante (${m.domNodes} nodi)` });
+        const at = `${vp.name} ${pg.path || "/"}`;
+        if (m.checkoutEnabled) issues.push({ check: "checkout", severity: "blocker", message: "Pulsante di checkout attivo: nella demo deve restare disattivato", where: at });
+        if (!m.navLinks) issues.push({ check: "nav", severity: "major", message: "Nessun link di navigazione visibile", where: at });
+        if (m.upscaled) issues.push({ check: "image-quality", severity: "major", message: `${m.upscaled} immagini ingrandite oltre la loro risoluzione (sgranate)`, where: at });
+        if (m.fonts > 3) issues.push({ check: "typography", severity: "major", message: `${m.fonts} famiglie di caratteri visibili (massimo 2-3)`, where: at });
+        if (m.bodySize < 14) issues.push({ check: "typography", severity: "minor", message: `Testo dei paragrafi a ${m.bodySize}px`, where: at });
+        if (m.radii > 3) issues.push({ check: "radius", severity: "minor", message: `${m.radii} raggi d’angolo diversi su bottoni/card/campi`, where: at });
+        if (vp.name === "mobile" && m.smallTargets > 5) issues.push({ check: "a11y", severity: "minor", message: `${m.smallTargets} elementi toccabili più piccoli di 24px`, where: at });
+        if (pg.name === "home") {
+          if (!m.fold.h1) issues.push({ check: "fold", severity: "major", message: "Titolo principale non interamente visibile nella prima schermata", where: vp.name });
+          if (!m.fold.cta) issues.push({ check: "fold", severity: "major", message: "Nessun invito all’azione nella prima schermata", where: vp.name });
+          if (m.fold.media < 15 && vp.name === "desktop") issues.push({ check: "fold", severity: "minor", message: `Immagine dell’hero poco presente nella prima schermata (${m.fold.media}%)`, where: vp.name });
+          if (vp.name === "mobile" && (m.h1Size < 26 || m.h1Size > 64)) issues.push({ check: "typography", severity: "minor", message: `Titolo H1 a ${Math.round(m.h1Size)}px su mobile`, where: vp.name });
+          if (vp.name === "desktop" && m.h1Size < 34) issues.push({ check: "typography", severity: "minor", message: `Titolo H1 a ${Math.round(m.h1Size)}px su desktop: poca gerarchia`, where: vp.name });
+          if (m.screens > 16) issues.push({ check: "density", severity: "minor", message: `Home lunga ${m.screens} schermate`, where: vp.name });
+        }
         // trigger lazy-loaded images before a full-page capture
         await page.evaluate(async () => {
           for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); }
           window.scrollTo(0, 0);
         });
         const png = await page.screenshot({ fullPage: pg.name === "home", type: "jpeg", quality: 72 } as Parameters<typeof page.screenshot>[0]);
-        shots.push({ name: pg.name, viewport: vp.name, png: png as Buffer, metrics: { loadMs, domNodes: m.domNodes, smallTargets: m.smallTargets }, issues });
+        shots.push({ name: pg.name, viewport: vp.name, png: png as Buffer, metrics: { loadMs, domNodes: m.domNodes, smallTargets: m.smallTargets, screens: m.screens, upscaled: m.upscaled, fonts: m.fonts }, issues });
       }
       if (consoleErrors.length) shots[shots.length - 1].issues.push({ check: "console", severity: "minor", message: `${consoleErrors.length} errori console: ${consoleErrors[0]}`, where: vp.name });
       await ctx.close();
@@ -225,8 +274,11 @@ export async function runQa(projectId: string, opts: { screenshots?: boolean; ba
   if (!spec) throw new Error("Spec non trovata");
   const threshold = await getSetting("qa_threshold", 80);
   const { issues, checks } = staticChecks(spec);
-  const report: QaReport = { projectId, specVersion: spec.version, score: 0, passed: false, threshold, issues, checks, screenshots: [], metrics: {}, browser: "skipped" };
+  const staticIssues = [...issues];
+  const report: QaReport = { projectId, specVersion: spec.version, score: 0, passed: false, threshold, issues, checks, screenshots: [], metrics: {}, browser: "skipped", version: 2 };
   await brandChecks(spec, report);
+  const brandIssues = issues.slice(staticIssues.length);
+  const browserStart = issues.length;
   const baseUrl = opts.baseUrl ?? process.env.QA_BASE_URL;
   if (opts.screenshots && !browserAvailable()) {
     report.browserNote = "Browser non disponibile in questo ambiente: screenshot e controlli browser li esegue il worker";
@@ -237,7 +289,7 @@ export async function runQa(projectId: string, opts: { screenshots?: boolean; ba
       try {
         const prod = spec.products.find((p) => !p.isDemo) ?? spec.products[0];
         const coll = spec.collections.find((c) => c.kind === "category" && c.handle !== "all") ?? spec.collections[0];
-        const shots = await screenshotPreview(baseUrl, preview.token as string, [{ name: "home", path: "" }, { name: "collection", path: `/collections/${coll.handle}` }, { name: "product", path: `/products/${prod.handle}` }]);
+        const shots = await screenshotPreview(baseUrl, preview.token as string, [{ name: "home", path: "" }, { name: "collection", path: `/collections/${coll.handle}` }, { name: "product", path: `/products/${prod.handle}` }, { name: "cart", path: "/cart" }]);
         for (const s of shots) {
           const { id: aid } = await putAsset({ bytes: s.png, kind: `screenshot-${s.viewport}-${s.name}`, projectId, license: "operator-uploaded", name: `${s.viewport}-${s.name}`, maxWidth: 1440 });
           report.screenshots.push({ name: s.name, assetId: aid, viewport: s.viewport });
@@ -261,6 +313,13 @@ export async function runQa(projectId: string, opts: { screenshots?: boolean; ba
     report.browserNote = "QA_BASE_URL non configurato: screenshot e controlli browser saltati";
     issues.push({ check: "browser", severity: "minor", message: report.browserNote });
   }
+  // Commercial QA: six dimensions (the browser issues are those added after the static/brand ones)
+  const dna = await latestDna(projectId);
+  const assetLicenses = await licensesOfAssets(spec);
+  const { dimensions, images } = evaluateDimensions(spec, dna, { static: staticIssues, brand: brandIssues, browser: issues.slice(browserStart), browserStatus: report.browser, metrics: report.metrics }, { thresholds: await getThresholds(), assetLicenses });
+  report.dimensions = dimensions;
+  report.images = images;
+  report.createdAt = nowIso();
   report.score = scoreOf(issues);
   report.passed = report.score >= threshold && !issues.some((i) => i.severity === "blocker");
   // a near-copy of another preview is not ready for sales, even with a good score
@@ -274,8 +333,25 @@ export async function runQa(projectId: string, opts: { screenshots?: boolean; ba
   }
   await r.insert("qa_reports", { id: id(), tenant_id: TENANT(), project_id: projectId, spec_version: spec.version, score: report.score, passed: report.passed ? 1 : 0, data: report, created_at: nowIso() });
   await r.update("projects", { id: projectId }, { quality_score: report.score, status: report.passed ? "qa-passed" : "qa-blocked", updated_at: nowIso() });
-  await audit("qa.run", projectId, { score: report.score, passed: report.passed });
+  await audit("qa.run", projectId, { score: report.score, passed: report.passed, dimensions: Object.fromEntries(Object.values(dimensions).map((d) => [d.id, `${d.score}:${d.status}`])) });
   return report;
+}
+
+/** Licences of /api/assets/<id> images referenced by the spec, read from the assets table. */
+async function licensesOfAssets(spec: Spec): Promise<Record<string, string>> {
+  const urls = new Set<string>();
+  const add = (u: unknown) => typeof u === "string" && /^\/api\/assets\/[0-9a-zA-Z-]+$/.test(u) && urls.add(u);
+  for (const p of spec.pages) for (const s of p.sections) {
+    add(s.settings.image);
+    for (const b of s.blocks) add(b.settings.image);
+  }
+  for (const p of spec.products) p.images.forEach((i) => add(i.url));
+  const out: Record<string, string> = {};
+  for (const u of [...urls].slice(0, 200)) {
+    const row = await repo().get("assets", { id: u.split("/").pop()!, tenant_id: TENANT() });
+    if (row?.license) out[u] = String(row.license);
+  }
+  return out;
 }
 
 /** Brand coherence (vs its own DNA) and distinctness (vs the other previews of the tenant). */

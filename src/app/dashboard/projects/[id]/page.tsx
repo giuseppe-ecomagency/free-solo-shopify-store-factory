@@ -11,6 +11,8 @@ import { getIndustry } from "@/lib/industry/registry";
 import type { Fact } from "@/lib/schema/store";
 import type { QaReport } from "@/lib/qa/engine";
 import type { SalesAssets } from "@/lib/sales/engine";
+import { getReviewState, readinessFor } from "@/lib/qa/review";
+import { DimensionCards, DimensionIssues, IndicatorNote, ReadinessPanel, ReviewPanel } from "../../qa/qa-ui";
 import { fmtDate, s } from "@/lib/dash";
 import { previewAction, productionApprovalAction, qaAction, regenerateProject, salesAction, saveEdits } from "../../actions";
 import { EDITABLE_FIELDS } from "@/lib/editor/sections";
@@ -64,6 +66,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const pdata = project.data as { warnings?: string[]; timings?: Record<string, number>; error?: string; productionApproval?: ProductionApproval };
   const qa = qaRows[0]?.data as QaReport | undefined;
   const sales = salesRows[0]?.data as SalesAssets | undefined;
+  const [ready, reviewState] = await Promise.all([readinessFor(id), getReviewState(id)]);
   const home = spec?.pages.find((p) => p.template === "index");
   const ann = spec?.pages.flatMap((p) => p.sections).find((x) => x.type === "announcement-bar");
   const previewPath = preview ? `/p/${preview.token}` : "";
@@ -73,6 +76,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     <>
       {sp.saved === "1" ? <Toast message="Modifiche salvate come nuova versione (anteprima aggiornata, nessuna rigenerazione)." /> : null}
       {sp.warn ? <Toast tone="warning" title="Attenzione" message={sp.warn} /> : null}
+      {sp.review ? <Toast tone={sp.review === "approved" ? "success" : "warning"} message={sp.review === "approved" ? "Revisione visiva umana registrata: approvata per questa versione." : "Revisione visiva umana registrata: richieste modifiche."} /> : null}
       {sp.qaQueued ? <Toast tone="info" message="QA completo messo in coda: screenshot e controlli browser li esegue il worker (GitHub Actions). Il risultato comparirà qui." /> : null}
 
       <header className="grid gap-4 animate-fade-in">
@@ -110,7 +114,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         { id: "link", label: "Link e anteprima" },
         ...(spec ? [{ id: "editor", label: "Editor" }] : []),
         ...(dna ? [{ id: "dna", label: "Brand DNA" }] : []),
-        { id: "qa", label: "Qualità", badge: qa ? String(qa.score) : undefined },
+        { id: "qa", label: "Qualità", badge: qa ? (ready.ready ? "pronta" : qa.dimensions ? "non pronta" : "legacy") : undefined },
         { id: "export", label: "Export Shopify" },
         { id: "production", label: "Produzione" },
         { id: "sales", label: "Vendita" },
@@ -271,8 +275,31 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             <SubmitButton className="btn btn-primary btn-sm" pendingLabel="Controllo in corso…"><PlayCircle aria-hidden />Esegui QA</SubmitButton>
           </form>
         </div>
-        {qa ? (
+        {qa?.dimensions ? (
           <>
+            <ReadinessPanel r={ready} />
+            <IndicatorNote />
+            <p className="text-[13px] text-fg-2"><strong>Punteggio {qa.score}</strong> tecnico complessivo / soglia {qa.threshold} — {qa.passed ? <span className="font-medium text-success">QA tecnico superato</span> : <span className="font-medium text-danger">QA tecnico bloccato</span>} <span className="text-muted">(v{qa.specVersion}, browser: {qa.browser}{qa.browserNote ? `, ${qa.browserNote}` : ""}, {fmtDate(qa.createdAt)})</span></p>
+            <DimensionCards qa={qa} />
+            <DimensionIssues qa={qa} />
+            {qa.screenshots.length ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8" aria-label="Screenshot della Visual QA">
+                {qa.screenshots.map((x) => (
+                  <a key={x.assetId} href={`/api/assets/${x.assetId}`} target="_blank" rel="noreferrer" className="group grid gap-1.5 no-underline">
+                    <span className={`block overflow-hidden rounded-lg border border-border bg-surface-2 ${x.viewport === "mobile" ? "aspect-[9/16]" : "aspect-[4/5]"}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`/api/assets/${x.assetId}`} alt={`${x.viewport} ${x.name}`} className="size-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]" />
+                    </span>
+                    <span className="text-xs text-muted">{x.viewport === "mobile" ? "Mobile 390" : "Desktop 1440"} · {x.name}</span>
+                  </a>
+                ))}
+              </div>
+            ) : null}
+            <ReviewPanel projectId={id} specVersion={ready.specVersion} review={reviewState.current} history={reviewState.history} />
+          </>
+        ) : qa ? (
+          <>
+            <Alert tone="warning" icon={<TriangleAlert />} title="Report legacy (un solo punteggio)">Questo report è precedente al QA commerciale a sei dimensioni: rieseguire il QA per valutare funzionalità, estetica, brand, testi, vendibilità e compatibilità Shopify.</Alert>
             <div className="flex flex-col gap-4 rounded-xl bg-surface-2 p-4 sm:flex-row sm:items-center">
               <ScoreRing score={qa.score} threshold={qa.threshold} size={64} />
               <div className="min-w-0 flex-1">
@@ -307,8 +334,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 ))}
               </div>
             ) : null}
+            <ReadinessPanel r={ready} />
           </>
-        ) : <EmptyState icon={<ShieldCheck />} title="QA non ancora eseguito" description="Il controllo verifica contrasto, immagini, testi, distinzione dalle altre anteprime e cattura gli screenshot reali." />}
+        ) : <EmptyState icon={<ShieldCheck />} title="QA non ancora eseguito" description="Il QA commerciale valuta sei dimensioni (funzionale, visiva, brand, testi, vendibilità, Shopify) e cattura gli screenshot reali a 1440 e 390 px." />}
       </section>
 
       <Card id="export" title="Esporta per Shopify" description="Tema Online Store 2.0 (Liquid, template JSON, impostazioni, traduzioni) validato con Theme Check nei test. I prodotti dimostrativi sono esclusi dal CSV salvo richiesta; senza prezzo documentato restano in bozza.">
@@ -359,6 +387,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         {sales ? (
           <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
             <div className="grid content-start gap-4">
+              {!ready.ready ? <Alert tone="warning" icon={<ShieldCheck />} title="Non pronta per l’invio al cliente">Approvazione e consegna dei materiali restano bloccate finché il progetto non supera il QA commerciale e la revisione visiva umana di questa versione. <a className="link" href="#qa">Vedi i requisiti mancanti</a>.</Alert> : <Alert tone="success" icon={<ShieldCheck />}>Pronta per l’invio al cliente (v{ready.specVersion}): i materiali possono essere approvati da “Materiali di vendita”. Nessun invio automatico.</Alert>}
               {sales.blockers.length ? <Alert tone="danger" icon={<TriangleAlert />} title="Da completare prima dell’invio"><ul className="mt-1 list-disc pl-4">{sales.blockers.map((b) => <li key={b}>{b}</li>)}</ul></Alert> : null}
               <div>
                 <div className="mb-1.5 flex items-center justify-between"><span className="text-[13px] font-semibold">Messaggio (bozza, nessun invio automatico)</span><CopyButton text={`Oggetto: ${sales.message.subject}\n\n${sales.message.body}`} /></div>

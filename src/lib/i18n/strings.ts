@@ -50,7 +50,7 @@ export function bundle(locale: Locale): Dict {
   return { ...STRINGS.it, ...STRINGS.en, ...STRINGS[locale] };
 }
 
-/** Headline/sub templates by industry & positioning, per locale. {brand} {category} {city}. */
+/** @deprecated Legacy hero pools, no longer used by the Creative Director: copy comes from src/lib/copy/engine.ts (Sartorial Copy Engine). */
 export const HERO_COPY: Record<Locale, Record<string, { h: string[]; s: string[] }>> = {
   it: {
     fashion: { h: ["La nuova stagione di {brand}", "Vesti il tuo stile, firmato {brand}", "{brand}: capi scelti per durare"], s: ["Nuovi arrivi, outfit pronti e una guida taglie per scegliere senza dubbi.", "Collezioni curate e outfit pronti da scoprire."] },

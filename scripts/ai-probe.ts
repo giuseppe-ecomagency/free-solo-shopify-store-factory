@@ -5,11 +5,11 @@
  * no provider passed. Usage: npx tsx scripts/ai-probe.ts [providerId]
  */
 import sharp from "sharp";
-import { useMemoryRepo } from "../src/lib/db";
+import { useMemoryRepo as memoryRepo } from "../src/lib/db";
 import { analyzeBrandImages, availableProviders, candidates, freeTierStatus, refineCopy } from "../src/lib/ai/router";
 
 async function main() {
-  useMemoryRepo(); // quota counters in memory: the probe never touches the real database
+  memoryRepo(); // quota counters in memory: the probe never touches the real database
   const only = process.argv[2];
   console.log("Fornitori configurati:", availableProviders().map((p) => `${p.id} (${freeTierStatus(p).reason})`).join("; ") || "nessuno");
   const { list, skipped } = await candidates("vision");

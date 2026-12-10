@@ -12,6 +12,11 @@ import { handleFromSocialUrl } from "../input/types";
 import { cleanText, safeDisplayText } from "../security/sanitize";
 import { dedupeColors, isNeutral, saturation } from "./color";
 import type { ImageStats } from "./image-analysis";
+import { collectTextDocs, type SocialContext } from "../social/engine";
+import { analyzeTexts, type TextAnalysis } from "../social/text";
+import { feedToStyleSignals, type StyleSignals } from "../social/feed";
+import { mergeStyleSignals, selectReferences } from "../references/selector";
+import type { ReferenceFeatures } from "../references/analyzer";
 
 const now = () => new Date().toISOString();
 const P = (kind: Provenance["kind"], source: string, confidence: number, evidence?: string): Provenance => ({ kind, source, confidence, evidence: evidence?.slice(0, 500), at: now() });
@@ -22,7 +27,13 @@ export interface DnaContext {
   signals?: RawSignals;
   imageStats?: { id: string; name: string; kind: string; stats: ImageStats }[];
   previousVersion?: number;
+  /** Social DNA Engine: feed analysis of authorized images / Instagram Graph API data (async, computed by the pipeline) */
+  social?: SocialContext;
+  /** Visual Reference Engine: abstract features of operator reference URLs */
+  references?: ReferenceFeatures[];
 }
+
+const STYLE_KEYS = ["heroStyle", "gridStyle", "density", "motion", "storytelling"] as const;
 
 const LANGS: Locale[] = ["it", "en", "fr", "de", "es"];
 
@@ -80,6 +91,11 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
     const w = im.kind === "logo" ? 4 : im.kind === "screenshot" ? 2 : 1;
     for (const c of im.stats.palette.slice(0, 5)) weighted.push({ hex: c.hex, weight: c.weight * w * 6, prov: P("inferred", `image:${im.name}`, 0.55, `colore dominante (${Math.round(c.weight * 100)}%) in ${im.kind}`) });
   }
+  // Instagram media (Graph API): feed palette, each post weighted equally
+  if (ctx.social?.extraPalette?.length && ctx.social.instagram) {
+    const ig = ctx.social.instagram;
+    for (const c of ctx.social.extraPalette.slice(0, 5)) weighted.push({ hex: c.hex, weight: c.weight * 6, prov: P("inferred", `instagram:@${ig.username}`, 0.5, `colore ricorrente (${Math.round(c.weight * 100)}%) nel feed Instagram (Graph API)`) });
+  }
   const merged = dedupeColors(weighted.map((w) => ({ hex: w.hex, weight: w.weight })), 30);
   for (const c of merged.slice(0, 8)) {
     if (palette.some((p) => p.value === c.hex)) continue;
@@ -104,8 +120,8 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
   // ---------- images (only with policy or rights declared)
   const images: ImageAsset[] = [];
   for (const up of input.images ?? []) {
-    if (up.kind === "logo" || up.kind === "screenshot") continue;
-    images.push({ id: up.id, url: uploadUrl(up), alt: cleanText(up.name, 200), license: up.rightsDeclared ? "operator-uploaded" : "brand-owned-pending", role: up.kind === "product" ? "product" : "lifestyle", prov: P("verified", "upload", 0.9, up.name) });
+    if (up.kind === "logo" || up.kind === "screenshot" || up.kind === "guidelines") continue;
+    images.push({ id: up.id, url: uploadUrl(up), alt: cleanText(up.name, 200), license: up.rightsDeclared ? "operator-uploaded" : "brand-owned-pending", role: up.kind === "product" ? "product" : up.kind === "social" ? "editorial" : "lifestyle", prov: P("verified", "upload", 0.9, up.name) });
   }
   if (input.assetPolicy === "brand-owned-demo" && signals) {
     const pool = [signals.ogImage ? { url: signals.ogImage, alt: "og:image" } : undefined, ...signals.images.filter((i) => !/icon|sprite|pixel|badge|payment|flag/i.test(i.url))].filter(Boolean) as { url: string; alt: string }[];
@@ -131,13 +147,21 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
     positioning = F(tier, P("inferred", "rule:positioning-price", 0.65, `prezzo mediano documentato ${median}`));
   } else if (fs) positioning = F(fs.positioning, P("inferred", "rule:fashion-subsector", 0.45, fs.label));
 
+  // ---------- Social DNA: verbal identity of the brand's own texts (bio, captions, descriptions, site)
+  const productTitles = [...(m.products ?? []).map((p) => p.title), ...(signals?.products ?? []).map((p) => p.title)];
+  const docs = collectTextDocs(input, signals, ctx.social?.instagram);
+  const text: TextAnalysis | undefined = docs.length ? analyzeTexts(docs, { productTitles }) : undefined;
+  if (!positioning && text?.positioning) positioning = F(text.positioning.value, P("inferred", "rule:social-text-positioning", 0.4, `ipotesi dal lessico: ${text.positioning.reasons.join(", ")}`));
+
   // ---------- tone of voice & visual style (inferred)
-  const tone = fs?.voice ?? (positioning?.value === "luxury" ? ["raffinato", "essenziale"] : ["chiaro", "accogliente"]);
-  const toneOfVoice = F(tone, P("inferred", "rule:tone", 0.4, fs ? `sottosettore ${fs.label}` : "posizionamento"));
+  const ruleTone = fs?.voice ?? (positioning?.value === "luxury" ? ["raffinato", "essenziale"] : ["chiaro", "accogliente"]);
+  const toneOfVoice = text && text.tone.value.length >= 1 && text.docs >= 2
+    ? F([...new Set([...text.tone.value, ...ruleTone])].slice(0, 6), P("inferred", "rule:social-text-tone", Math.min(0.75, 0.4 + text.docs * 0.03), `${text.docs} testi del brand — ${text.tone.reasons.join("; ")}`))
+    : F(ruleTone, P("inferred", "rule:tone", 0.4, fs ? `sottosettore ${fs.label}` : "posizionamento"));
   const vis: string[] = [];
   const sat = palette.length ? palette.map((p) => saturation(p.value)).reduce((a, b) => a + b, 0) / palette.length : 0;
   vis.push(sat > 0.45 ? "colori saturi" : sat < 0.15 ? "palette neutra" : "palette morbida");
-  const shots = ctx.imageStats?.filter((i) => i.kind === "screenshot" || i.kind === "lifestyle") ?? [];
+  const shots = ctx.imageStats?.filter((i) => i.kind === "screenshot" || i.kind === "lifestyle" || i.kind === "social") ?? [];
   if (shots.length) {
     const l = shots.reduce((a, s) => a + s.stats.meanLightness, 0) / shots.length;
     vis.push(l > 0.65 ? "fotografia luminosa" : l < 0.35 ? "fotografia scura/contrastata" : "fotografia bilanciata");
@@ -161,7 +185,63 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
     else if (bg === "plain-dark") vis.push("packshot su fondo scuro");
     else if (bg === "scene") vis.push("prodotti ambientati");
   }
-  const visualStyle = F(vis, P("inferred", "rule:visual-analysis", shots.length || prods.length ? 0.55 : 0.35));
+  const feed = ctx.social?.feed;
+  if (feed) {
+    if (feed.feedStyle === "curated") vis.push("feed curato e coerente");
+    else if (feed.feedStyle === "spontaneous") vis.push("feed spontaneo e vario");
+    const subj = { product: "soggetti: prodotto", person: "soggetti: persone", scene: "soggetti: ambientazioni", detail: "soggetti: dettagli", mixed: "soggetti misti" }[feed.dominantSubject];
+    vis.push(subj);
+    if (feed.negativeSpace >= 0.5) vis.push("molto spazio negativo");
+  }
+  for (const mood of ctx.social?.ai?.value.mood.slice(0, 2) ?? []) vis.push(cleanText(mood, 40));
+  const visualStyle = F([...new Set(vis)].slice(0, 8), P("inferred", "rule:visual-analysis", shots.length || prods.length || feed ? 0.55 : 0.35, feed ? `${feed.sample} immagini analizzate (Social DNA)` : undefined));
+
+  // ---------- styleSignals: brand evidence (feed + texts [+ AI]) first, sector references fill the gaps
+  let brandSig: StyleSignals | undefined;
+  const sigReasons: string[] = [];
+  const storyHint = text?.storytelling ? { storytelling: text.storytelling.value, storyScore: text.storytelling.score } : undefined;
+  if (feed) {
+    const r = feedToStyleSignals(feed, storyHint);
+    brandSig = r.signals;
+    sigReasons.push(...r.reasons);
+  } else if (storyHint && storyHint.storyScore >= 3) {
+    brandSig = { storytelling: storyHint.storytelling };
+    sigReasons.push(`racconto ${storyHint.storytelling}: lessico dei testi (${text!.storytelling!.reasons.join(", ")})`);
+  }
+  const ai = ctx.social?.ai;
+  if (ai) {
+    brandSig = brandSig ?? {};
+    const aiFilled: string[] = [];
+    for (const k of STYLE_KEYS) {
+      if (brandSig[k] === undefined && ai.value[k] !== undefined) {
+        (brandSig as Record<string, unknown>)[k] = ai.value[k];
+        aiFilled.push(k);
+      }
+    }
+    if (ai.value.subject && !brandSig.photography?.subject) brandSig.photography = { ...(brandSig.photography ?? {}), subject: ai.value.subject };
+    if (aiFilled.length) sigReasons.push(`AI ${ai.provider}: ${aiFilled.join(", ")} (deduzione da verificare)`);
+  }
+  const sel = selectReferences({ industry: industry.value, subsector: subsector?.value, positioning: positioning?.value, photography: brandSig?.photography, operatorRefs: ctx.references });
+  const mergedSig = mergeStyleSignals(brandSig, sel);
+  const brandFields = STYLE_KEYS.filter((k) => brandSig?.[k] !== undefined).length;
+  const fromBrand = !!brandSig && (brandFields > 0 || !!brandSig.photography);
+  const styleSignals = F(mergedSig.value, P(
+    fromBrand ? "inferred" : "proposed",
+    fromBrand ? `rule:social-dna${feed ? `(${feed.sample} img)` : "(testi)"}${ai ? `+ai:${ai.provider}/${ai.model}` : ""}` : "rule:reference-selector",
+    fromBrand ? Math.min(0.8, 0.35 + (feed?.sample ?? 0) * 0.04 + (feed?.consistency !== undefined ? 0.1 : 0) + (text ? 0.05 : 0)) : 0.3,
+    [sigReasons.join("; "), mergedSig.filled.length ? `proposti dai riferimenti di settore (non dal brand): ${mergedSig.filled.join(", ")}` : "", `riferimenti: ${sel.patterns.map((p) => p.pattern.id).join(", ")}`].filter(Boolean).join(" | "),
+  ));
+
+  // ---------- copyFacts: literal quotes from the brand's own sources (verified) + stated product attributes
+  const copyFacts: Fact<string>[] = [];
+  const seenFact = new Set<string>();
+  for (const cf of text?.copyFacts ?? []) {
+    const v = safeDisplayText(cf.quote, 300);
+    if (!v || seenFact.has(v.toLowerCase())) continue;
+    seenFact.add(v.toLowerCase());
+    const conf = cf.source.startsWith("instagram:") || /instagram\.com/.test(cf.source) ? 0.8 : cf.source === "manual" || cf.source.startsWith("upload:") ? 0.85 : 0.75;
+    copyFacts.push(F(v, P("verified", cf.source.slice(0, 500), conf, `citazione letterale (${cf.kind}) — ${cf.entities.map((e) => `${e.type}: ${e.value}`).join(", ")}`)));
+  }
 
   // ---------- e-commerce status
   let hasEcommerce: Fact<"yes" | "no" | "unknown">;
@@ -185,19 +265,36 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
   if (m.description) distinctive.push(F(safeDisplayText(m.description, 300), P("verified", "manual", 0.9)));
   // materials / origin / certifications literally stated on the brand's own products (any sector)
   const stated = statedAttributes([...(signals?.products ?? []), ...(m.products ?? []).map((x) => ({ title: x.title, description: x.description, sourceUrl: "manual" }))]);
-  for (const a of stated) distinctive.push(F(a.label, P("verified", a.sourceUrl ?? src, 0.75, `${a.count} prodotti — “${a.evidence}”`)));
+  for (const a of stated) {
+    distinctive.push(F(a.label, P("verified", a.sourceUrl ?? src, 0.75, `${a.count} prodotti — “${a.evidence}”`)));
+    const q = safeDisplayText(a.evidence, 300);
+    if (q.length >= 12 && !seenFact.has(q.toLowerCase())) {
+      seenFact.add(q.toLowerCase());
+      copyFacts.push(F(q, P("verified", a.sourceUrl ?? src, 0.75, `attributo dichiarato: ${a.label} (${a.count} prodotti)`)));
+    }
+  }
+  if (text?.hashtags.length && text.hashtags[0].count >= 2) {
+    const tags = text.hashtags.filter((h) => h.count >= 2).slice(0, 6);
+    distinctive.push(F(`Hashtag ricorrenti: ${tags.map((h) => `${h.tag} (${h.count})`).join(", ")}`.slice(0, 300), P("verified", ctx.social?.instagram ? `instagram:@${ctx.social.instagram.username}` : "upload", 0.8, `${text.docs} testi analizzati`)));
+  }
+  if (text?.themes.length) distinctive.push(F(`Temi ricorrenti nei testi: ${text.themes.slice(0, 6).map((t) => t.term).join(", ")}`.slice(0, 300), P("inferred", "rule:social-text-themes", 0.5, text.themes.slice(0, 6).map((t) => `${t.term}×${t.count}`).join(", "))));
+  if (feed?.dominantSubject === "person" || (feed && feed.subjectMix.person >= 0.4)) opp.push(F("Lookbook e shop-the-look dai contenuti social autorizzati del brand", P("inferred", "rule:opportunity", 0.5, `persone nel ${Math.round(feed.subjectMix.person * 100)}% delle immagini`)));
 
-  const socials = [...(m.socials ?? []), ...(signals?.socials.map((s) => s.url) ?? []), ...(input.url && input.kind !== "website" ? [input.url] : [])]
+  const igUrl = ctx.social?.instagram ? `https://www.instagram.com/${ctx.social.instagram.username}/` : undefined;
+  const socials = [...(m.socials ?? []), ...(signals?.socials.map((s) => s.url) ?? []), ...(input.url && input.kind !== "website" ? [input.url] : []), ...(igUrl ? [igUrl] : [])]
     .filter((u, i, a) => a.indexOf(u) === i).slice(0, 8)
     .map((url) => {
       const pl = /instagram/.test(url) ? "instagram" : /facebook/.test(url) ? "facebook" : /tiktok/.test(url) ? "tiktok" : /youtube/.test(url) ? "youtube" : /pinterest/.test(url) ? "pinterest" : /linkedin/.test(url) ? "linkedin" : /(twitter|x)\.com/.test(url) ? "x" : "other";
-      return { platform: pl as BrandDNA["socials"][number]["platform"], url, prov: P("verified", url === input.url ? "manual" : src, 0.9) };
+      return { platform: pl as BrandDNA["socials"][number]["platform"], url, prov: P("verified", url === igUrl ? "instagram-graph-api" : url === input.url ? "manual" : src, 0.9) };
     });
 
-  if (input.kind && ["instagram", "tiktok", "facebook", "gbp"].includes(input.kind) && !input.images?.length && !m.products?.length) {
+  if (input.kind && ["instagram", "tiktok", "facebook", "gbp"].includes(input.kind) && !input.images?.length && !m.products?.length && !input.socialTexts?.length && !ctx.social?.instagram) {
     warnings.push(`Per ${input.kind} non si leggono pagine automaticamente (termini della piattaforma): caricare screenshot o inserire i prodotti manualmente.`);
   }
   if (signals?.injectionFlagged) warnings.push("Possibile prompt injection nella fonte: il testo è stato trattato solo come dato.");
+  if (text?.injectionFlagged && !signals?.injectionFlagged) warnings.push("Possibile prompt injection nei testi social: frasi sospette escluse dai fatti, trattate solo come dati.");
+  warnings.push(...(ctx.social?.warnings ?? []));
+  if (styleSignals.prov.kind === "proposed") warnings.push("Stile visivo proposto dai pattern di settore: nessuna immagine del brand analizzata (caricare materiali social autorizzati per uno stile basato sul brand).");
 
   const dna = {
     version: (ctx.previousVersion ?? 0) + 1,
@@ -218,7 +315,9 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
     toneOfVoice,
     visualStyle,
     imagery,
-    targetAudience: fs ? F(`Clienti interessati a ${fs.label.toLowerCase()}${positioning ? `, fascia ${positioning.value}` : ""}`, P("inferred", "rule:target", 0.35)) : undefined,
+    styleSignals,
+    copyFacts: copyFacts.slice(0, 40),
+    targetAudience: text?.audience ? F(text.audience.value, P("inferred", "rule:social-text-audience", 0.4, `ipotesi: ${text.audience.reasons.join(", ")}`)) : fs ? F(`Clienti interessati a ${fs.label.toLowerCase()}${positioning ? `, fascia ${positioning.value}` : ""}`, P("inferred", "rule:target", 0.35)) : undefined,
     distinctive,
     opportunities: opp,
     competitors: [],

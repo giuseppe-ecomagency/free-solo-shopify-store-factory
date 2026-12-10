@@ -7,8 +7,10 @@ import { USS_VERSION, StoreSpec, type BrandDNA, type Collection, type ImageAsset
 import type { RawSignals, SourceInput } from "../input/types";
 import { getIndustry, type IndustryProfile } from "../industry/registry";
 import { buildLooks, FASHION_SUBSECTORS, SIZE_SYSTEMS, observedSizes } from "../fashion/engine";
-import { decide, type CreativeDecision } from "../creative/director";
+import { buildCopy, decide, type CreativeDecision } from "../creative/director";
 import { placeholderSvg } from "../creative/placeholder";
+import { describeCollection } from "../copy/engine";
+import { planLayout } from "../creative/layout";
 import { bundle, t } from "../i18n/strings";
 import { cleanText, safeDisplayText, slugify } from "../security/sanitize";
 import { mix } from "../brand/color";
@@ -182,61 +184,111 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
     ? locale === "it" ? `Taglie in vendita rilevate dal catalogo del brand: ${brandSizes.sizes.join(", ")}. Misure indicative standard: da sostituire con quelle ufficiali.` : `Sizes found in the brand's catalogue: ${brandSizes.sizes.join(", ")}. Indicative standard measurements: replace with official ones.`
     : locale === "it" ? "Tabella indicativa standard: da sostituire con le misure ufficiali del brand." : "Standard indicative chart: replace with the brand's official measurements.";
 
+  // ---- layout grammar: per-brand structure (industry.homeSections is the pool, not the order)
+  const heroIsPlaceholder = heroImg.license === "placeholder";
+  const plan = planLayout({ dna, industry, archetype: decision.archetype, products, collections, heroIsPlaceholder, headline: decision.copy.headline });
+  decision.tokens.spacing = Math.round(plan.spacing * 100) / 100;
+  decision.rationale.push(...plan.rationale);
+  const reveal = plan.reveal;
+  const realScenes = dna.images.filter((i) => i.role !== "logo" && i.license !== "placeholder");
+  const realProductImages = products.flatMap((p) => p.images.filter((i) => i.license !== "placeholder"));
+  const handleOf = (id: string) => products.find((p) => p.id === id)!.handle;
+  const lookProducts = products.filter((p) => p.images.some((i) => i.license !== "placeholder"));
+  const storyText = (() => {
+    const q = plan.copy.quote;
+    const t = decision.copy.story.text;
+    if (!q || plan.copy.quoteSource !== "description" || !t.includes(q)) return t;
+    const rest = t.replace(q, "").replace(/\s+/g, " ").trim();
+    return rest.length >= 60 ? rest : t;
+  })();
+  const catHeading = decision.copy.sections.categories.heading || L("nav.collections");
+  const colTitle = catCollections.slice(0, 3).map((c) => c.title).join(" · ");
+
   const home: Section[] = [];
-  for (const type of industry.homeSections) {
-    switch (type) {
+  for (const item of plan.sequence) {
+    switch (item.type) {
       case "announcement-bar":
-        home.push(S("announcement-bar", { text: decision.copy.announcement, proposed: true })); // service claim not verified: marked in preview
+        home.push(S("announcement-bar", { text: decision.copy.announcement, proposed: true, nav_style: plan.nav })); // service claim not verified: marked in preview
         break;
-      case "hero":
-        home.push(S("hero", { heading: decision.copy.headline, subheading: decision.copy.sub, cta_label: L(decision.copy.ctaKey), cta_link: `/collections/${featured.handle}`, image: heroImg.url, image_alt: heroImg.alt, image_license: heroImg.license, layout: decision.archetype.heroLayout, overlay: decision.archetype.heroLayout === "full-bleed" ? 35 : 0 }));
+      case "hero": {
+        const extra = realScenes.filter((i) => i.url !== heroImg.url).concat(realProductImages.filter((i) => i.url !== heroImg.url));
+        home.push(S("hero", { eyebrow: colTitle, heading: decision.copy.headline, subheading: decision.copy.sub, cta_label: decision.copy.ctaLabel || L(decision.copy.ctaKey), cta_link: `/collections/${featured.handle}`, image: heroImg.url, image_alt: heroImg.alt, image_license: heroImg.license, layout: plan.hero, overlay: plan.hero === "cinematic" ? 45 : 0, kenburns: plan.kenBurns, image_2: plan.hero === "mosaic" ? extra[0]?.url ?? null : null, image_3: plan.hero === "mosaic" ? extra[1]?.url ?? null : null, reveal }));
         break;
+      }
       case "featured-collection": {
-        const col = home.some((s) => s.type === "featured-collection") ? second : featured;
-        home.push(S("featured-collection", { heading: col.title, collection: col.handle, limit: 8, show_view_all: true }));
+        const col = item.role === "secondary" ? second : featured;
+        // the grid must fit the real collection size: feature/carousel need >= 5 products, staggered >= 3
+        const inCol = col.productIds.length;
+        const want = item.variant ?? "uniform";
+        const style = (want === "feature" || want === "carousel") && inCol < 5 ? (inCol >= 3 ? "staggered" : "uniform") : want === "staggered" && inCol < 3 ? "uniform" : want;
+        home.push(S("featured-collection", { heading: col.title, collection: col.handle, limit: style === "feature" ? 5 : style === "staggered" ? (inCol >= 6 ? 6 : 3) : style === "uniform" && inCol < 8 ? (inCol >= 4 ? 4 : inCol) : 8, show_view_all: true, grid_style: style, reveal }));
         break;
       }
       case "category-tiles":
-        home.push(S("category-tiles", { heading: L("nav.collections") }, catCollections.slice(0, 4).map((c, i) => B("tile", { title: c.title, collection: c.handle, image: c.image?.url ?? null }, i))));
+        home.push(S("category-tiles", { heading: catHeading, style: item.variant ?? "tiles", reveal }, catCollections.slice(0, item.variant === "index" ? 6 : 4).map((c, i) => B("tile", { title: c.title, collection: c.handle, image: c.image?.url ?? null, count: c.productIds.length }, i))));
         break;
       case "collection-list":
-        home.push(S("collection-list", { heading: L("nav.collections") }, catCollections.slice(0, 3).map((c, i) => B("collection", { collection: c.handle, title: c.title, image: c.image?.url ?? null }, i))));
+        home.push(S("collection-list", { heading: catHeading, reveal }, catCollections.slice(0, 3).map((c, i) => B("collection", { collection: c.handle, title: c.title, image: c.image?.url ?? null }, i))));
+        break;
+      case "immersive-collection":
+        home.push(S("immersive-collection", { heading: catHeading, reveal }, catCollections.slice(0, 4).map((c, i) => B("panel", { title: c.title, collection: c.handle, image: c.image?.url ?? null, text: `${c.productIds.length} ${locale === "it" ? (c.productIds.length === 1 ? "prodotto" : "prodotti") : c.productIds.length === 1 ? "product" : "products"}` }, i))));
         break;
       case "image-with-text": {
         // with an editorial story on the same page, highlight a collection instead of repeating the story
-        const withStory = industry.homeSections.includes("editorial-story");
+        const withStory = plan.sequence.some((x) => x.type === "editorial-story");
         const col = withStory ? (catCollections[1] ?? catCollections[0] ?? featured) : undefined;
         home.push(S("image-with-text", col
-          ? { heading: col.title, text: decision.copy.sub, image: (col.image ?? ph(`${dna.name.value}-iwt`, col.title, "lifestyle")).url, cta_label: L("ui.viewAll"), cta_link: `/collections/${col.handle}`, image_position: "right" }
-          : { heading: decision.copy.story.heading, text: decision.copy.story.text, image: (dna.images[1] ?? ph(`${dna.name.value}-iwt`, decision.copy.story.heading, "lifestyle")).url, cta_label: L("nav.about"), cta_link: "/pages/about", image_position: "left" }));
+          ? { heading: col.title, text: decision.copy.sub, image: (col.image ?? ph(`${dna.name.value}-iwt`, col.title, "lifestyle")).url, cta_label: L("ui.viewAll"), cta_link: `/collections/${col.handle}`, image_position: "right", reveal }
+          : { heading: decision.copy.story.heading, text: storyText, image: (dna.images[1] ?? ph(`${dna.name.value}-iwt`, decision.copy.story.heading, "lifestyle")).url, cta_label: decision.copy.ctaSecondaryLabel || L("nav.about"), cta_link: "/pages/about", image_position: "left", reveal }));
         break;
       }
       case "editorial-story":
-        home.push(S("editorial-story", { eyebrow: decision.copy.story.eyebrow, heading: decision.copy.story.heading, text: decision.copy.story.text, image: (dna.images[2] ?? ph(`${dna.name.value}-story`, decision.copy.story.eyebrow, "editorial")).url }));
+        home.push(S("editorial-story", { eyebrow: decision.copy.story.eyebrow, heading: decision.copy.story.heading, text: storyText, image: (dna.images[2] ?? ph(`${dna.name.value}-story`, decision.copy.story.eyebrow, "editorial")).url, reveal }));
+        break;
+      case "pull-quote":
+        home.push(S("pull-quote", { eyebrow: locale === "it" ? "Nelle parole del brand" : "In the brand's words", quote: plan.copy.quote ?? "", attribution: dna.name.value, reveal }));
+        break;
+      case "editorial-chapters":
+        if (item.variant === "numbered") {
+          home.push(S("editorial-chapters", { heading: decision.copy.story.heading, style: "numbered", reveal }, plan.copy.statements.slice(0, 4).map((t, i) => B("chapter", { title: t, text: "", image: null, link: null, link_label: "" }, i))));
+        } else {
+          home.push(S("editorial-chapters", { heading: L("nav.collections"), style: "alternating", reveal }, catCollections.slice(0, 3).map((c, i) => B("chapter", { title: c.title, text: i === 0 ? decision.copy.sub : "", image: (c.image ?? ph(`${c.handle}-chapter`, c.title, "editorial")).url, link: `/collections/${c.handle}`, link_label: L("ui.viewAll") }, i))));
+        }
         break;
       case "lookbook":
-        home.push(S("lookbook", { heading: L("nav.lookbook"), text: locale === "it" ? "Idee di stile pronte da indossare." : "Ready-to-wear style ideas." }, looks.map((ids, i) => B("look", { title: `Look ${i + 1}`, image: (products.find((p) => p.id === ids[0])?.images[0] ?? ph(`look-${i}`, `Look ${i + 1}`, "editorial")).url, products: ids.map((id) => products.find((p) => p.id === id)!.handle).join(",") }, i))));
+        home.push(S("lookbook", { heading: L("nav.lookbook"), text: decision.copy.sections.lookbook?.text || (locale === "it" ? "Idee di stile pronte da indossare." : "Ready-to-wear style ideas."), reveal }, looks.map((ids, i) => B("look", { title: `Look ${i + 1}`, image: (products.find((p) => p.id === ids[0])?.images[0] ?? ph(`look-${i}`, `Look ${i + 1}`, "editorial")).url, products: ids.map(handleOf).join(",") }, i))));
         break;
-      case "shop-the-look":
-        if (looks[0]) home.push(S("shop-the-look", { heading: L("ui.shopTheLook"), image: ph(`${dna.name.value}-stl`, L("ui.shopTheLook"), "editorial").url, products: looks[0].map((id) => products.find((p) => p.id === id)!.handle).join(",") }));
+      case "lookbook-hotspots": {
+        const scene = realScenes.find((i) => i.role !== "product") ?? lookProducts[0]?.images.find((i) => i.license !== "placeholder");
+        const spots = [[30, 34], [66, 48], [44, 74], [72, 22]];
+        home.push(S("lookbook-hotspots", { heading: L("nav.lookbook"), text: locale === "it" ? "Tocca i punti per scoprire i prodotti del look." : "Tap the dots to shop the look.", image: scene?.url ?? null, image_alt: scene?.alt ?? "", note: locale === "it" ? "Punti indicativi: da posizionare sui prodotti reali" : "Indicative points: to be placed on the real products", reveal }, lookProducts.slice(0, 4).map((p, i) => B("hotspot", { product: p.handle, x: spots[i][0], y: spots[i][1] }, i))));
         break;
+      }
+      case "shop-the-look": {
+        const ids = looks[0]?.length ? looks[0] : lookProducts.slice(0, 3).map((p) => p.id);
+        const scene = realScenes.find((i) => i.role !== "product");
+        home.push(S("shop-the-look", { heading: L("ui.shopTheLook"), image: (scene ?? ph(`${dna.name.value}-stl`, L("ui.shopTheLook"), "editorial")).url, products: ids.map(handleOf).join(","), reveal }));
+        break;
+      }
       case "usp-bar":
         home.push(S("usp-bar", { proposed: true }, industry.usps.map((u, i) => B("usp", { text: L(u) }, i))));
         break;
       case "testimonials":
         // only verified reviews; disabled otherwise (never invented)
-        home.push(S("testimonials", { heading: L("ui.reviewsTitle") }, dna.reviews.slice(0, 6).map((r, i) => B("testimonial", { quote: r.text, author: r.author ?? "", source_url: r.sourceUrl, rating: r.rating ?? null }, i)), dna.reviews.length === 0));
+        home.push(S("testimonials", { heading: L("ui.reviewsTitle"), reveal }, dna.reviews.slice(0, 6).map((r, i) => B("testimonial", { quote: r.text, author: r.author ?? "", source_url: r.sourceUrl, rating: r.rating ?? null }, i)), dna.reviews.length === 0));
         break;
       case "faq":
-        home.push(S("faq", { heading: L("ui.faqTitle") }, [1, 2, 3].map((n, i) => B("question", { question: L(`faq.q${n}`), answer: L(`faq.a${n}`) }, i))));
+        home.push(S("faq", { heading: decision.copy.sections.faq.heading || L("ui.faqTitle"), reveal }, [1, 2, 3].map((n, i) => B("question", { question: L(`faq.q${n}`), answer: L(`faq.a${n}`) }, i))));
         break;
       case "newsletter":
-        home.push(S("newsletter", { heading: L("ui.newsletterTitle"), text: L("ui.newsletterText") }));
+        home.push(S("newsletter", { heading: decision.copy.sections.newsletter.heading || L("ui.newsletterTitle"), text: decision.copy.sections.newsletter.text || L("ui.newsletterText"), reveal }));
         break;
       default:
         break;
     }
   }
+  // the header carries the navigation style: keep a (hidden) announcement section when the pool has none
+  if (!home.some((s) => s.type === "announcement-bar")) home.unshift(S("announcement-bar", { text: "", proposed: true, nav_style: plan.nav }, [], true));
   const pages: Page[] = [
     { template: "index", title: dna.name.value, sections: home },
     { template: "collection", title: L("nav.collections"), sections: [S("main-collection", { filters: industry.filters.join(","), show_sort: true, columns: industry.imageRatio === "landscape" ? 3 : 4 })] },
@@ -244,7 +296,7 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
       template: "product",
       title: "Product",
       sections: [
-        S("main-product", { show_size_guide: !!industry.features.sizeGuide, show_ingredients: !!industry.features.ingredients, show_dimensions: !!industry.features.dimensions, show_quote: !!industry.features.b2bQuote, gallery: industry.imageRatio === "portrait" ? "stacked" : "carousel" }),
+        S("main-product", { show_size_guide: !!industry.features.sizeGuide, show_ingredients: !!industry.features.ingredients, show_dimensions: !!industry.features.dimensions, show_quote: !!industry.features.b2bQuote, gallery: plan.gallery }),
         ...(industry.features.shopTheLook ? [S("featured-collection", { heading: L("ui.completeTheLook"), collection: "__related__", limit: 4, show_view_all: false })] : []),
         S("featured-collection", { heading: L("ui.youMayAlsoLike"), collection: "__related__", limit: 4, show_view_all: false }),
       ],
@@ -265,6 +317,14 @@ export function composeStore(dna: BrandDNA, input: SourceInput, signals: RawSign
   const locale = dna.language.value;
   const decision = decide(dna, locale, opts.archetype);
   const { products, collections, documented, ph } = buildCatalog(dna, input, signals, industry, decision, locale, opts.maxProducts);
+  // copy grounded in the real catalogue: documented products are facts, demo products never are
+  const realProducts = products.filter((p) => !p.isDemo);
+  if (realProducts.length) decision.copy = buildCopy(dna, industry, locale, { products: realProducts, collections: collections.filter((c) => c.kind === "category" && c.handle !== "all").map((c) => ({ title: c.title, kind: c.kind })) });
+  // collection descriptions from the Sartorial Copy Engine (facts only; generic when the brand gave none)
+  for (const c of collections) {
+    if (c.description) continue;
+    c.description = cleanText(decision.copy.collections[c.title] ?? describeCollection({ dna, locale, industry, products: realProducts }, c.title, c.kind), 2000);
+  }
   const pages = buildPages(dna, industry, decision, locale, products, collections, ph);
   const locales = [locale, ...(input.extraLocales ?? [])].filter((l, i, a) => a.indexOf(l) === i) as Locale[];
   const L = (k: string) => t(locale, k);

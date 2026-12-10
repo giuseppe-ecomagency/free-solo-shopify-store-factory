@@ -79,7 +79,9 @@ export async function ingestRadar(raw: unknown) {
 
 export async function handoffRows(limit = 500) {
   const r = repo();
-  const assets = await r.list("sales_assets", { where: { tenant_id: TENANT(), status: "approvato" }, order: "created_at desc", limit });
+  // only approved materials whose project is still "ready to send" (Commercial QA gate + human review)
+  const { sendableApprovedAssets } = await import("../sales/engine");
+  const assets = await sendableApprovedAssets(limit);
   const out = [];
   for (const a of assets) {
     const d = a.data as SalesAssets;

@@ -9,6 +9,8 @@ import { migrateLegacyAssets } from "@/lib/assets/store";
 import { createProject, generate, latestSpec, revokePreview, rotatePreview, saveSpecVersion, type Mode } from "@/lib/pipeline";
 import { createBatch, enqueue, processQueue, regenerate, retryFailed, setBatchPriority, setBatchStatus, setSetting } from "@/lib/queue/engine";
 import { runQa } from "@/lib/qa/engine";
+import { recordVisualReview, setThresholds } from "@/lib/qa/review";
+import { DIMENSIONS, type DimensionId } from "@/lib/qa/dimensions";
 import { browserAvailable } from "@/lib/runtime";
 import { approveAssets, buildSalesAssets } from "@/lib/sales/engine";
 import { importLeads, profilesFromCsv, profilesFromRadarDb, toSourceInput, type RadarProfile } from "@/lib/radar/adapter";
@@ -47,7 +49,7 @@ export async function createAndGenerate(form: FormData) {
       sizes: sizes ? list(sizes) : undefined,
       colors: colors ? list(colors) : undefined,
     }));
-  const images = [];
+  const images: SourceInput["images"] & object = [];
   const kind = (str(form, "imageKind") || "screenshot") as "screenshot";
   for (const f of form.getAll("images")) {
     if (!(f instanceof File) || !f.size) continue;
@@ -55,6 +57,25 @@ export async function createAndGenerate(form: FormData) {
     if (f.size > 4_000_000) throw new Error(`Immagine troppo grande (max 4 MB in totale per invio): ${f.name}`);
     images.push({ id: crypto.randomUUID(), name: f.name.slice(0, 200), kind, rightsDeclared: form.get("rights") === "on", dataUrl: `data:${f.type};base64,${Buffer.from(await f.arrayBuffer()).toString("base64")}` });
   }
+  // Social DNA: authorized social materials (images + texts) require the operator's rights declaration
+  const socialRights = form.get("socialRights") === "on";
+  const socialKind = (["social", "screenshot", "guidelines", "catalog"].includes(str(form, "socialImageKind")) ? str(form, "socialImageKind") : "social") as "social";
+  const socialFiles = form.getAll("socialImages").filter((f): f is File => f instanceof File && f.size > 0);
+  const socialTexts = str(form, "socialTexts")
+    .split(/\r?\n\s*-{3,}\s*\r?\n|\r?\n\s*\r?\n/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 3)
+    .slice(0, 80)
+    .map((text, i) => ({ source: (i === 0 && str(form, "socialFirstIsBio") === "on" ? "bio" : "caption") as "bio" | "caption", text: text.slice(0, 5000), label: `testo social ${i + 1}` }));
+  if ((socialFiles.length || socialTexts.length) && !socialRights) throw new Error("Materiali social: confermare la dichiarazione di autorizzazione all'uso (contenuti del brand o autorizzati dal titolare)");
+  for (const f of socialFiles.slice(0, Math.max(0, 20 - images.length))) {
+    if (!ALLOWED_IMG.test(f.type)) throw new Error(`Formato immagine non ammesso: ${f.name}`);
+    if (f.size > 4_000_000) throw new Error(`Immagine troppo grande (max 4 MB in totale per invio): ${f.name}`);
+    images.push({ id: crypto.randomUUID(), name: f.name.slice(0, 200), kind: socialKind, rightsDeclared: socialRights, dataUrl: `data:${f.type};base64,${Buffer.from(await f.arrayBuffer()).toString("base64")}` });
+  }
+  const igUser = str(form, "instagramUsername").replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/\/.*$/, "");
+  if (igUser && !/^[A-Za-z0-9._]{1,30}$/.test(igUser)) throw new Error("Username Instagram non valido");
+  const referenceUrls = str(form, "referenceUrls").split(/[\s,]+/).filter((u) => /^https:\/\/[^\s]+$/.test(u)).slice(0, 5);
   const colors = list(str(form, "colors")).filter((c) => /^#[0-9a-fA-F]{6}$/.test(c));
   const input: SourceInput = {
     url: url || undefined,
@@ -63,6 +84,9 @@ export async function createAndGenerate(form: FormData) {
     extraLocales: form.getAll("extraLocales").map(String) as SourceInput["extraLocales"],
     assetPolicy: (str(form, "assetPolicy") || "placeholders-only") as SourceInput["assetPolicy"],
     images,
+    socialTexts: socialTexts.length ? socialTexts : undefined,
+    instagram: igUser ? { username: igUser, useGraphApi: form.get("instagramGraph") === "on" } : undefined,
+    referenceUrls: referenceUrls.length ? referenceUrls : undefined,
     manual: {
       name: str(form, "name") || undefined,
       description: str(form, "description") || undefined,
@@ -180,6 +204,32 @@ export async function qaAction(form: FormData) {
   redirect(`/dashboard/projects/${pid}?qa=${Date.now()}#qa`);
 }
 
+/** Human visual review of the current spec version (Approva / Richiede modifiche). Never automatic. */
+export async function visualReviewAction(form: FormData) {
+  const user = await requireOperator();
+  const pid = str(form, "projectId");
+  const decision = str(form, "decision") === "approved" ? "approved" : "changes-requested";
+  try {
+    await recordVisualReview(pid, { decision, note: str(form, "note"), checks: form.getAll("checks").map(String), by: String(user) });
+  } catch (e) {
+    redirect(`/dashboard/projects/${pid}?warn=${encodeURIComponent((e as Error).message)}#review`);
+  }
+  revalidatePath(`/dashboard/projects/${pid}`);
+  redirect(`/dashboard/projects/${pid}?review=${decision}#review`);
+}
+
+/** Per-dimension thresholds of the ready-to-send gate (aesthetic ones have a floor, see lib/qa/dimensions). */
+export async function qaThresholdsAction(form: FormData) {
+  await requireOperator();
+  const raw: Partial<Record<DimensionId, number>> = {};
+  for (const d of DIMENSIONS) {
+    const v = num(str(form, `t_${d}`));
+    if (v != null && Number.isFinite(v)) raw[d] = v;
+  }
+  await setThresholds(raw);
+  redirect("/dashboard/qa?saved=1");
+}
+
 export async function salesAction(form: FormData) {
   await requireOperator();
   const pid = str(form, "projectId");
@@ -193,7 +243,8 @@ export async function approveAction(form: FormData) {
   const note = str(form, "note");
   if (!note) throw new Error("Scrivere una nota di approvazione (cosa è stato verificato)");
   const res = await approveAssets(ids, note);
-  redirect(`/dashboard/sales?approved=${res.approved.length}&refused=${res.refused.length}`);
+  const why = res.refused[0]?.reason ? `&reason=${encodeURIComponent(res.refused[0].reason.slice(0, 300))}` : "";
+  redirect(`/dashboard/sales?approved=${res.approved.length}&refused=${res.refused.length}${why}`);
 }
 
 /* ------------------------------------------------------------ batch */

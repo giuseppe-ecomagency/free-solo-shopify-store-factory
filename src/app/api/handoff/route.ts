@@ -1,10 +1,11 @@
-import { TENANT, repo } from "@/lib/db";
+import { repo } from "@/lib/db";
 import { handoffCsv } from "@/lib/radar/adapter";
-import type { SalesAssets } from "@/lib/sales/engine";
+import { sendableApprovedAssets, type SalesAssets } from "@/lib/sales/engine";
 
 export async function GET() {
   const r = repo();
-  const assets = await r.list("sales_assets", { where: { tenant_id: TENANT(), status: "approvato" }, order: "created_at desc", limit: 1000 });
+  // only approved materials whose project is still "Pronta per l'invio al cliente" (same spec version)
+  const assets = await sendableApprovedAssets(1000);
   const rows = [];
   for (const a of assets) {
     const d = a.data as SalesAssets;

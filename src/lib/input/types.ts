@@ -37,10 +37,22 @@ export const UploadedImage = z.object({
   id: z.string(),
   dataUrl: z.string().max(8_000_000), // data:image/...;base64
   name: z.string().max(200),
-  kind: z.enum(["screenshot", "logo", "product", "lifestyle", "catalog"]).default("screenshot"),
+  /**
+   * screenshot = profile/site screenshot (analysed, never used as asset); social = authorized social material
+   * (post exports, campaign photos); guidelines = brand guidelines / moodboard pages exported as images.
+   */
+  kind: z.enum(["screenshot", "logo", "product", "lifestyle", "catalog", "social", "guidelines"]).default("screenshot"),
   rightsDeclared: z.boolean(), // operator declares right to use as demo asset
 });
 export type UploadedImage = z.infer<typeof UploadedImage>;
+
+/** Text exported by the operator from the brand's own channels (authorized material, treated as untrusted data). */
+export const SocialText = z.object({
+  source: z.enum(["bio", "caption", "guidelines", "export", "other"]).default("caption"),
+  text: z.string().max(5000),
+  label: z.string().max(200).optional(), // e.g. "post 12/03", file name, permalink
+});
+export type SocialText = z.infer<typeof SocialText>;
 
 export const SourceInput = z.object({
   kind: SourceKind.optional(), // auto-detected from url when omitted
@@ -53,6 +65,12 @@ export const SourceInput = z.object({
   country: z.string().length(2).optional(),
   assetPolicy: z.enum(["placeholders-only", "brand-owned-demo"]).default("placeholders-only"),
   radarRef: z.string().max(200).optional(),
+  /** Social DNA: authorized texts (bio, captions, guidelines) pasted/exported by the operator */
+  socialTexts: z.array(SocialText).max(80).optional(),
+  /** Instagram Graph API business_discovery (operator's own token, env INSTAGRAM_GRAPH_TOKEN + INSTAGRAM_BUSINESS_ID) */
+  instagram: z.object({ username: z.string().regex(/^[A-Za-z0-9._]{1,30}$/), useGraphApi: z.boolean().default(true) }).optional(),
+  /** Visual Reference Engine: inspiration URLs (abstract features only, never copied) */
+  referenceUrls: z.array(z.string().url()).max(5).optional(),
 });
 export type SourceInput = z.infer<typeof SourceInput>;
 

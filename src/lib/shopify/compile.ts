@@ -12,8 +12,8 @@ import { cleanText } from "../security/sanitize";
 export type ThemeFiles = Record<string, string>;
 
 const EXTRA_STRINGS: Record<string, Record<string, string>> = {
-  it: { "ui.menu": "Menu", "ui.soldOut": "Esaurito", "ui.description": "Descrizione", "ui.material": "Materiale", "ui.update": "Aggiorna", "ui.notFound": "Pagina non trovata", "ui.source": "fonte", "ui.collections": "Collezioni" },
-  en: { "ui.menu": "Menu", "ui.soldOut": "Sold out", "ui.description": "Description", "ui.material": "Material", "ui.update": "Update", "ui.notFound": "Page not found", "ui.source": "source", "ui.collections": "Collections" },
+  it: { "ui.menu": "Menu", "ui.soldOut": "Esaurito", "ui.description": "Descrizione", "ui.material": "Materiale", "ui.update": "Aggiorna", "ui.notFound": "Pagina non trovata", "ui.source": "fonte", "ui.collections": "Collezioni", "ui.close": "Chiudi", "ui.products": "prodotti" },
+  en: { "ui.menu": "Menu", "ui.soldOut": "Sold out", "ui.description": "Description", "ui.material": "Material", "ui.update": "Update", "ui.notFound": "Page not found", "ui.source": "source", "ui.collections": "Collections", "ui.close": "Close", "ui.products": "products" },
 };
 
 function nest(flat: Record<string, string>) {
@@ -37,6 +37,8 @@ function toThemeValue(def: SettingDef, v: unknown): unknown {
       const n = Math.round(Number(v) / (def.step ?? 1)) * (def.step ?? 1);
       return Math.min(def.max ?? n, Math.max(def.min ?? n, n));
     }
+    case "product":
+      return String(v);
     case "product_list":
       return String(v).split(",").map((s) => s.trim()).filter(Boolean).slice(0, def.limit ?? 50);
     case "collection":
@@ -217,11 +219,31 @@ const THEME_LIQUID = `<!doctype html>
 `;
 
 const THEME_JS = `(()=>{
-  const b=document.querySelector('[data-fs-burger]');const n=document.getElementById('fs-mobile-nav');
-  if(b&&n){b.addEventListener('click',()=>{const o=n.dataset.open==='true';n.dataset.open=String(!o);b.setAttribute('aria-expanded',String(!o));});}
-  document.querySelectorAll('[data-fs-product-root]').forEach((root)=>{
+  const d=document;
+  /* full-screen navigation drawer */
+  const b=d.querySelector('[data-fs-burger]');const n=d.getElementById('fs-mobile-nav');
+  if(b&&n){
+    const close=()=>{n.hidden=true;b.setAttribute('aria-expanded','false');d.body.style.overflow='';b.focus();};
+    b.addEventListener('click',()=>{n.hidden=false;b.setAttribute('aria-expanded','true');d.body.style.overflow='hidden';const c=n.querySelector('[data-fs-drawer-close]');if(c)c.focus();});
+    n.querySelectorAll('[data-fs-drawer-close]').forEach((c)=>c.addEventListener('click',close));
+    d.addEventListener('keydown',(e)=>{if(e.key==='Escape'&&!n.hidden)close();});
+  }
+  /* scroll reveal: content stays visible without JS, with reduced motion or without IntersectionObserver */
+  const els=[...d.querySelectorAll('[data-motion] [data-reveal]')];
+  if(els.length&&'IntersectionObserver' in window&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const vh=innerHeight;els.forEach((el)=>{const r=el.getBoundingClientRect();if(r.top<vh&&r.bottom>0)el.classList.add('is-in');});
+    d.documentElement.classList.add('fs-motion');
+    const io=new IntersectionObserver((es)=>es.forEach((e)=>{if(e.isIntersecting){e.target.classList.add('is-in');io.unobserve(e.target);}}),{rootMargin:'0px 0px -6% 0px',threshold:0.06});
+    els.forEach((el)=>{if(!el.classList.contains('is-in'))io.observe(el);});
+  }
+  /* product form: variants, quantity stepper, sticky add-to-cart bar on mobile */
+  d.querySelectorAll('[data-fs-product-root]').forEach((root)=>{
+    const add=root.querySelector('[data-fs-add]');
+    root.querySelectorAll('[data-fs-qty]').forEach((q)=>q.addEventListener('click',()=>{const i=q.parentElement.querySelector('input');i.value=Math.min(99,Math.max(1,(parseInt(i.value,10)||1)+parseInt(q.dataset.fsQty,10)));}));
+    const bar=root.querySelector('[data-fs-atc-bar]');
+    if(bar&&add&&'IntersectionObserver' in window){new IntersectionObserver(([e])=>{bar.dataset.visible=String(!e.isIntersecting&&e.boundingClientRect.top<0);}).observe(add);}
     const data=root.querySelector('[data-fs-variants]');if(!data)return;const variants=JSON.parse(data.textContent);
-    const idInput=root.querySelector('[data-fs-variant-id]');const add=root.querySelector('[data-fs-add]');
+    const idInput=root.querySelector('[data-fs-variant-id]');
     root.querySelectorAll('[data-fs-option]').forEach((r)=>r.addEventListener('change',()=>{
       const sel=[...root.querySelectorAll('[data-fs-option]:checked')].map((x)=>x.value);
       const v=variants.find((x)=>x.options.every((o,i)=>o===sel[i]));
@@ -230,12 +252,14 @@ const THEME_JS = `(()=>{
   });
 })();`;
 
-const PRODUCT_CARD = `{%- comment -%} Product card shared by grids. {%- endcomment -%}
-<a class="fs-card" href="{{ product.url }}">
+const PRODUCT_CARD = `{%- comment -%} Product card shared by grids. Params: product, index, feature, reveal. {%- endcomment -%}
+<a class="fs-card{% if feature %} fs-card--feature{% endif %}" href="{{ product.url }}"{% if reveal %} data-reveal style="--i: {{ index | default: 0 }}"{% endif %}>
   <div class="fs-card__media">
     {%- if product.compare_at_price > product.price -%}<span class="fs-badge">{{ 'ui.sale' | t }}</span>{%- endif -%}
     {%- if product.featured_image != blank -%}{{ product.featured_image | image_url: width: 800 | image_tag: loading: 'lazy', widths: '300, 500, 800', alt: product.title }}{%- else -%}{{ 'product-1' | placeholder_svg_tag: 'fs-placeholder' }}{%- endif -%}
+    {%- if product.images.size > 1 -%}{{ product.images[1] | image_url: width: 800 | image_tag: loading: 'lazy', widths: '300, 500, 800', alt: '', class: 'fs-card__alt' }}{%- endif -%}
   </div>
+  {%- if product.type != blank -%}<p class="fs-card__type">{{ product.type | escape }}</p>{%- endif -%}
   <h3 class="fs-card__title">{{ product.title | escape }}</h3>
   {% render 'price', product: product %}
 </a>
@@ -265,7 +289,7 @@ export function compileTheme(spec: StoreSpec): ThemeFiles {
   // header / footer groups
   const home = spec.pages.find((p) => p.template === "index")!;
   const ann = home.sections.find((s) => s.type === "announcement-bar");
-  files["sections/header-group.json"] = JSON.stringify({ type: "header", name: "Header", sections: { announcement: { type: "announcement-bar", settings: { text: String(ann?.settings.text ?? "") } }, header: { type: "header", settings: { menu: "main-menu" } } }, order: ["announcement", "header"] }, null, 2);
+  files["sections/header-group.json"] = JSON.stringify({ type: "header", name: "Header", sections: { announcement: { type: "announcement-bar", settings: { text: String(ann?.settings.text ?? "") } }, header: { type: "header", settings: { menu: "main-menu", nav_style: String(ann?.settings.nav_style ?? "classic") } } }, order: ["announcement", "header"] }, null, 2);
   files["sections/footer-group.json"] = JSON.stringify({ type: "footer", name: "Footer", sections: { footer: { type: "footer", settings: { menu: "footer", tagline: spec.brand.tagline ?? "" } } }, order: ["footer"] }, null, 2);
 
   // templates

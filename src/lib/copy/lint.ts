@@ -38,6 +38,14 @@ export const CLICHES: string[] = [
   "made with passion", "one of a kind experience", "unforgettable experience", "take your", "to the next level", "game changer", "game-changer",
   "seamless", "elevate your", "curated just for you", "timeless elegance", "whether you're", "in today's world", "welcome to", "dive into", "delve into",
   "embark on", "tapestry", "testament to", "nestled in",
+  // added by the Sartorial Copy Engine (stock AI-isms, it/en)
+  "pensato per te", "pensati per te", "pensata per te", "pensate per te", "ogni dettaglio conta", "cura dei dettagli", "attenzione ai dettagli", "cura del dettaglio",
+  "dove la tradizione incontra", "incontra l'innovazione", "tra tradizione e modernità", "ridefinisce", "ridefinire", "in un mondo", "esperienza di acquisto",
+  "qualità artigianale", "amore per il", "amore per la", "must have", "iconico", "iconici", "iconica", "straordinario", "straordinaria", "straordinari",
+  "incredibile", "magia", "magico", "emozioni uniche", "il lusso accessibile", "a misura di te", "il tuo benessere", "coccola", "lasciati coccolare",
+  "regalati", "concediti", "da non perdere", "imperdibile", "imperdibili", "esclusivo", "esclusivi", "esclusiva", "eccellenza", "eccellenze", "cura e passione",
+  "where tradition meets", "a celebration of", "redefine", "redefines", "in a world where", "shopping experience", "attention to detail", "love for",
+  "must-have", "iconic", "stunning", "exquisite", "treat yourself", "indulge", "pamper", "exclusive", "excellence", "carefully curated", "handpicked for you",
 ];
 
 /** Claims that need a verified source (never invented): flagged unless the text was taken from the brand. */
@@ -51,6 +59,19 @@ const CLAIM_PATTERNS: { re: RegExp; label: string }[] = [
   { re: /\b(spedizione gratuita|free shipping|resi gratuiti|free returns|consegna in 24|garanzia di \d+)\b/i, label: "condizione commerciale" },
 ];
 
+/**
+ * Product/process claims (handmade, made in Italy, limited editions, natural/organic…): checked only in
+ * strict mode (opt-in), so existing callers keep the previous behaviour.
+ */
+export const STRICT_CLAIM_PATTERNS: { re: RegExp; label: string }[] = [
+  { re: /\b(fatt[oaie] a mano|cucit[oaie] a mano|tagliat[oaie] a mano|handmade|hand[- ]made|made by hand)\b/i, label: "lavorazione a mano" },
+  { re: /\b(made in italy|prodott[oaie] in italia|italian[oaie]? al 100|100% italian[oaie]?)\b/i, label: "origine dichiarata" },
+  { re: /\b(edizion[ei] limitat[ae]|limited edition|pezz[oi] unic[oi]|one of a kind|numerat[oaie])\b/i, label: "tiratura limitata" },
+  { re: /\b(natural[ei] al 100|100% natural[ei]?|senza conservanti|preservative[- ]free|ipoallergenic[oaie]|hypoallergenic|dermatologicamente testat[oaie]|dermatologically tested|sostenibil[ei]|sustainable|eco[- ]?friendly|km ?0|chilometro zero)\b/i, label: "attributo di prodotto non documentato" },
+  { re: /\b(garantit[oaie]|guaranteed|consegna (rapida|veloce|gratuita)|fast delivery|reso gratuito|sconto|sconti|discount|offerta|promo)\b/i, label: "promessa commerciale" },
+  { re: /\b(tradizione (secolare|centenaria)|antica ricetta|ricetta della nonna|da generazioni|for generations|family recipe)\b/i, label: "storia non documentata" },
+];
+
 const PLACEHOLDER = /\b(lorem ipsum|da completare|to be completed|todo|tbd|xxx|placeholder|segnaposto|testo di esempio)\b/i;
 
 export const norm = (s: string) =>
@@ -62,10 +83,10 @@ export function findCliches(text: string): string[] {
 }
 
 /** Claims in `text` that are not supported by any of the `sources` (brand-provided texts). */
-export function unsupportedClaims(text: string, sources: string[] = []): string[] {
+export function unsupportedClaims(text: string, sources: string[] = [], opts: { strict?: boolean } = {}): string[] {
   const src = norm(sources.join(" \n "));
   const out: string[] = [];
-  for (const { re, label } of CLAIM_PATTERNS) {
+  for (const { re, label } of opts.strict ? [...CLAIM_PATTERNS, ...STRICT_CLAIM_PATTERNS] : CLAIM_PATTERNS) {
     const m = text.match(re);
     if (m && !src.includes(norm(m[0]))) out.push(`${label}: «${m[0]}»`);
   }
@@ -83,7 +104,7 @@ function trigrams(s: string) {
  * Lint a set of copy slots. `sources` are brand-provided texts: claims found there are allowed,
  * and text copied verbatim from the brand is not penalised as a cliché.
  */
-export function lintCopy(items: CopyItem[], sources: string[] = []): CopyIssue[] {
+export function lintCopy(items: CopyItem[], sources: string[] = [], opts: { strict?: boolean } = {}): CopyIssue[] {
   const issues: CopyIssue[] = [];
   const srcNorm = norm(sources.join(" \n "));
   const seen = new Map<string, string>();
@@ -98,7 +119,7 @@ export function lintCopy(items: CopyItem[], sources: string[] = []): CopyIssue[]
     if (PLACEHOLDER.test(text)) issues.push({ kind: "placeholder", severity: "blocker", message: "Testo provvisorio o da completare", where: it.where, match: text.match(PLACEHOLDER)?.[0] });
     if (!fromBrand) {
       for (const c of findCliches(text)) issues.push({ kind: "cliche", severity: "major", message: `Espressione generica: «${c}»`, where: it.where, match: c });
-      for (const c of unsupportedClaims(text, sources)) issues.push({ kind: "unsupported-claim", severity: "blocker", message: `Affermazione non verificata (${c})`, where: it.where });
+      for (const c of unsupportedClaims(text, sources, opts)) issues.push({ kind: "unsupported-claim", severity: "blocker", message: `Affermazione non verificata (${c})`, where: it.where });
     }
     if (it.max && text.length > it.max) issues.push({ kind: "too-long", severity: "minor", message: `Troppo lungo: ${text.length}/${it.max} caratteri`, where: it.where });
     const key = norm(text);

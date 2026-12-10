@@ -17,6 +17,10 @@ import { BrandDNA, StoreSpec, validateSpec } from "./schema/store";
 import { TENANT, audit, id, nowIso, repo } from "./db";
 import { BlockedUrlError } from "./security/ssrf";
 import { getIndustry } from "./industry/registry";
+import { analyzeSocialImages, FEED_KINDS, type SocialContext, type SocialImageIn } from "./social/engine";
+import { downloadMedia, fetchBusinessDiscovery, instagramConfig, type InstagramProfile } from "./social/instagram";
+import { aiSocialReading } from "./social/ai";
+import { analyzeReferenceUrl, type ReferenceFeatures } from "./references/analyzer";
 
 export type Mode = "express" | "advanced";
 
@@ -33,6 +37,72 @@ async function cachedExtract(url: string): Promise<RawSignals> {
   const signals = await extractWebsite(url);
   if (hours > 0) await r.upsert("settings", { tenant_id: TENANT(), key, value: { at: Date.now(), signals } }, ["tenant_id", "key"]);
   return signals;
+}
+
+/** Reference analysis cache (7 days by default, REFERENCE_CACHE_HOURS): only abstract features are stored. */
+async function cachedReference(url: string): Promise<ReferenceFeatures> {
+  const hours = Number(process.env.REFERENCE_CACHE_HOURS ?? 168);
+  const key = `cache:reference:${createHash("sha256").update(url).digest("hex").slice(0, 32)}`;
+  const r = repo();
+  if (hours > 0) {
+    const hit = await r.get("settings", { tenant_id: TENANT(), key });
+    const v = hit?.value as { at?: number; features?: ReferenceFeatures } | undefined;
+    if (v?.at && v.features && Date.now() - v.at < hours * 3600_000) return v.features;
+  }
+  const features = await analyzeReferenceUrl(url);
+  if (hours > 0) await r.upsert("settings", { tenant_id: TENANT(), key, value: { at: Date.now(), features } }, ["tenant_id", "key"]);
+  return features;
+}
+
+/**
+ * Social DNA inputs (async part): pixels of authorized uploads + Instagram Graph API media (when the
+ * operator configured their own token). Texts are analysed inside the DNA builder.
+ */
+async function buildSocialContext(input: SourceInput, opts: { mode: Mode; brand: string; projectId: string }): Promise<{ social: SocialContext; aiImages: { mime: string; bytes: Buffer }[] }> {
+  const warnings: string[] = [];
+  const feedIn: SocialImageIn[] = [];
+  const aiImages: { mime: string; bytes: Buffer }[] = [];
+  for (const im of input.images ?? []) {
+    if (!FEED_KINDS.has(im.kind)) continue;
+    try {
+      const bytes = decodeDataUrl(im.dataUrl);
+      feedIn.push({ id: im.id, name: im.name, origin: `upload:${im.kind}`, bytes });
+      const mime = im.dataUrl.match(/^data:(image\/[a-z+]+);/)?.[1];
+      if (mime) aiImages.push({ mime, bytes });
+    } catch {
+      /* reported by the image analysis step */
+    }
+  }
+  let instagram: InstagramProfile | undefined;
+  let extraPalette: SocialContext["extraPalette"];
+  if (input.instagram?.username && input.instagram.useGraphApi !== false) {
+    if (!instagramConfig()) warnings.push("Instagram Graph API non configurata (INSTAGRAM_GRAPH_TOKEN, INSTAGRAM_BUSINESS_ID): il profilo non è stato letto. Caricare screenshot o testi autorizzati.");
+    else {
+      try {
+        instagram = await fetchBusinessDiscovery(input.instagram.username);
+        warnings.push(...instagram.warnings);
+        const media = await downloadMedia(instagram, { max: 12 });
+        const igIn = media.map((m, i) => ({ id: m.media.id ?? `ig-${i}`, name: m.media.permalink ?? `instagram post ${i + 1}`, origin: "instagram", bytes: m.bytes }));
+        const ig = await analyzeSocialImages(igIn);
+        extraPalette = ig.feed?.palette;
+        feedIn.push(...igIn);
+        aiImages.push(...media.map((m) => ({ mime: m.mime, bytes: m.bytes })));
+      } catch (e) {
+        warnings.push(`Instagram Graph API: ${(e as Error).message.slice(0, 200)}`);
+      }
+    }
+  }
+  const res = await analyzeSocialImages(feedIn);
+  if (res.failed.length) warnings.push(`Immagini non analizzabili: ${res.failed.slice(0, 5).join(", ").slice(0, 200)}`);
+  const social: SocialContext = { feed: res.feed, extraPalette, instagram, warnings };
+  // advanced mode: optional AI vision reading through the router (merged as inferred, never overriding rules)
+  if (opts.mode === "advanced" && aiImages.length) {
+    const captions = (input.socialTexts ?? []).map((t) => t.text).concat(instagram?.media.filter((m) => !m.injectionFlagged).map((m) => m.caption) ?? []).filter(Boolean);
+    const v = await aiSocialReading({ brand: opts.brand, locale: input.locale ?? "it", images: aiImages.slice(0, 6), captions, projectId: opts.projectId });
+    if (v.ok) social.ai = { value: v.value, provider: v.provider, model: v.model };
+    else if (v.attempts.length) warnings.push(`Lettura AI dello stile social non eseguita: ${v.attempts.map((a) => `${a.provider} ${a.outcome}`).join("; ").slice(0, 200)}`);
+  }
+  return { social, aiImages };
 }
 
 export function newToken() {
@@ -134,9 +204,21 @@ export async function generate(projectId: string, mode: Mode = "express", overri
     }
     timings.images = Date.now() - t0;
 
+    // 2b. Social DNA (authorized uploads + Instagram Graph API) and Visual Reference Engine (operator URLs)
+    const { social } = await buildSocialContext(input, { mode, brand: input.manual?.name || input.name || "Brand", projectId });
+    const references: ReferenceFeatures[] = [];
+    for (const u of (input.referenceUrls ?? []).slice(0, 5)) {
+      try {
+        references.push(await cachedReference(u));
+      } catch (e) {
+        social.warnings.push(`Riferimento non analizzato (${u.slice(0, 80)}): ${e instanceof BlockedUrlError ? `URL bloccato: ${e.message}` : (e as Error).message.slice(0, 120)}`);
+      }
+    }
+    timings.social = Date.now() - t0;
+
     // 3. Brand DNA (versioned)
     const prevVersion = Number(project.dna_version ?? 0);
-    const dna = buildBrandDNA({ input, signals, imageStats, previousVersion: prevVersion });
+    const dna = buildBrandDNA({ input, signals, imageStats, previousVersion: prevVersion, social, references });
     assetUrlRewrite(input, dna);
 
     // 3b. advanced: AI visual analysis of the brand imagery (inferred, never facts; fallback = deterministic)
