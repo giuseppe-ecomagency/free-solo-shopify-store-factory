@@ -86,6 +86,17 @@ Script `scripts/online-smoke.mjs`, contro https://free-solo-store-factory.vercel
 | Esecuzione pianificata successiva | ✅ registrata alle 17:03 UTC (coda vuota) |
 | Controllo di distinzione | ✅ le 2 anteprime di prova, create con gli stessi dati, risultano simili al 92% e segnalate; ora una copia non supera il QA e viene rigenerata con un altro stile (test unitario) |
 
+## Riprogettazione interfaccia (10/12/2026)
+| Verifica | Esito |
+|---|---|
+| Causa degli stili mancanti in produzione | ✅ trovata: Tailwind non veniva eseguito da Turbopack (CSS online di 1,3 kB senza classi di utilità). Corretto; CSS online verificato con le utilità |
+| `npm test` | ✅ 78/78 |
+| E2E Playwright | ✅ 19/19 dopo la riprogettazione |
+| Theme Check | ✅ 0 problemi |
+| Build di produzione | ✅ |
+| Screenshot di ogni pagina (chiaro 1440 px, scuro, mobile 390 px) | ✅ controllati a vista; nessuno scorrimento orizzontale su mobile |
+| Anteprime clienti (moda editoriale, alimentare) a 1440 e 390 px | ✅ controllate a vista; segnaposto ridisegnati |
+
 ## Non testato
 - Attività reali (nessun materiale autorizzato fornito), fornitori AI reali, upload e confronto su Shopify, caricamento di immagini dell'operatore su Storage dalla dashboard online, login con la password vera. Vedi STATO.md.
 

@@ -40,7 +40,7 @@ export const BASE_CSS = `
 *,*::before,*::after{box-sizing:border-box}
 .fs-root{background:var(--fs-bg);color:var(--fs-text);font-family:var(--fs-font-body);font-size:var(--fs-base);line-height:1.6;margin:0;-webkit-font-smoothing:antialiased;min-height:100vh;overflow-x:hidden}
 .fs-root img{max-width:100%;display:block}
-.fs-root a{color:inherit}
+:where(.fs-root) a{color:inherit}
 .fs-container{width:100%;max-width:1320px;margin-inline:auto;padding-inline:clamp(16px,4vw,48px)}
 .fs-section{padding-block:calc(clamp(40px,6vw,88px) * var(--fs-space))}
 .fs-h1,.fs-h2,.fs-h3{font-family:var(--fs-font-heading);font-weight:var(--fs-heading-weight);text-transform:var(--fs-heading-transform);letter-spacing:var(--fs-heading-tracking);line-height:1.1;margin:0 0 .5em;overflow-wrap:anywhere}

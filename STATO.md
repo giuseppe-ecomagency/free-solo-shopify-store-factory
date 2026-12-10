@@ -1,14 +1,16 @@
-# Stato del progetto — 10 dicembre 2026 (aggiornato dopo la prima esecuzione del worker)
+# Stato del progetto — 10 dicembre 2026 (aggiornato dopo la riprogettazione dell'interfaccia)
 
 Repository: https://github.com/giuseppe-ecomagency/free-solo-shopify-store-factory (privato) · App: https://free-solo-store-factory.vercel.app (Vercel, regione fra1) · Database: Supabase `free-solo-store-factory` (eu-central-1).
 
 Legenda: **Implementato** (codice presente) · **Testato** (test automatici superati) · **Deployato** · **Dati reali** (provato con un'attività reale autorizzata) · **Simulato** · **Bloccato** · **Non implementato**.
-Ultimo controllo completo il 9-10/12: 76 test unitari, 19 E2E Playwright, Theme Check 0 problemi, build OK, deploy Vercel `bb6e043` pronto.
+Ultimo controllo completo il 10/12: 78 test unitari, 19 E2E Playwright, Theme Check 0 problemi, build OK, deploy Vercel del commit `4454b2b`.
 
 **Nessuna funzione è ancora stata provata su un'attività reale**: tutte le prove usano brand inventati (dichiarati come tali). Serve materiale autorizzato dall'utente.
 
 | Area | Implementato | Testato | Deployato | Dati reali | Note |
 |---|---|---|---|---|---|
+| **Interfaccia dashboard** (design system chiaro/scuro, sidebar comprimibile, icone Lucide, KPI e grafici, griglia/lista con screenshot QA reali, editor con anteprima live desktop/tablet/mobile, coda e worker, galleria QA, pipeline CRM, ricerca/filtri/ordinamento, skeleton, stati vuoti, toast) | ✅ | ✅ E2E + screenshot Playwright di ogni pagina (1440 px chiaro/scuro, 390 px senza scorrimento orizzontale) | ✅ | — | **causa degli stili mancanti in produzione**: Turbopack non passava i CSS a Tailwind, quindi le classi di utilità non venivano generate (CSS di 1,3 kB); corretto in `next.config.ts`, ora 55 kB con tutte le utilità |
+| Segnaposto immagini delle anteprime | ✅ dicitura "IMMAGINE SEGNAPOSTO" centrata, visibile con qualsiasi ritaglio; proporzioni orizzontali per hero e immagini editoriali | ✅ unit (SVG valido, sotto i 2000 caratteri) + screenshot | ✅ | — | restano segnaposto finché il brand non fornisce foto con diritti |
 | Input manuale (nome, testi, colori, prodotti, social, immagini con diritti dichiarati) | ✅ | ✅ unit + E2E | ✅ | ❌ | |
 | Input sito web (HTML, JSON-LD, CSS, font, products.json Shopify) | ✅ | ✅ su fixture offline | ✅ | ❌ | non provato su un sito reale |
 | Instagram / Facebook / TikTok / Google Business | solo fallback manuale | — | — | — | nessuno scraping: servono API ufficiali e permessi |
