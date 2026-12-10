@@ -88,6 +88,28 @@ export const BrandDNA = z.object({
   /** derived from the brand's own product photos (deterministic image analysis) */
   imagery: fact(z.object({ productOrientation: z.enum(["portrait", "square", "landscape"]).optional(), background: z.enum(["plain-light", "plain-dark", "scene", "mixed"]).optional(), sample: z.number().int() })).optional(),
   targetAudience: fact(z.string().max(300)).optional(),
+  /**
+   * Social DNA + Visual Reference signals (shared contract between the analysis engines and the
+   * Creative Director / layout grammar). All optional: absent = not enough evidence.
+   */
+  styleSignals: fact(z.object({
+    heroStyle: z.enum(["cinematic", "split", "editorial", "type-led", "mosaic"]).optional(),
+    gridStyle: z.enum(["uniform", "asymmetric", "editorial", "immersive"]).optional(),
+    density: z.enum(["airy", "balanced", "dense"]).optional(),
+    motion: z.enum(["still", "subtle", "expressive"]).optional(),
+    storytelling: z.enum(["product-first", "story-first", "lookbook-first", "craft-first"]).optional(),
+    photography: z.object({
+      brightness: z.number().min(0).max(1).optional(),
+      contrast: z.number().min(0).max(1).optional(),
+      saturation: z.number().min(0).max(1).optional(),
+      warmth: z.number().min(-1).max(1).optional(),
+      subject: z.enum(["product", "person", "scene", "detail", "mixed"]).optional(),
+      negativeSpace: z.number().min(0).max(1).optional(),
+    }).optional(),
+    references: z.array(z.object({ label: z.string().max(120), url: z.string().max(500).optional(), takeaways: z.array(z.string().max(200)).max(8) })).max(8).optional(),
+  })).optional(),
+  /** brand facts usable by the copy engine (each with provenance): materials, places, people, processes, products */
+  copyFacts: z.array(fact(z.string().max(300))).max(40).default([]),
   distinctive: z.array(fact(z.string().max(300))).default([]),
   opportunities: z.array(fact(z.string().max(300))).default([]),
   competitors: z.array(fact(z.string().max(200))).default([]),
