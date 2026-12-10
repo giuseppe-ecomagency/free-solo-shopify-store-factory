@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   serverExternalPackages: ["sharp", "@shopify/theme-check-node", "playwright"],
   poweredByHeader: false,
+  // Tailwind CSS v4 under Turbopack needs its loader; without it `@import "tailwindcss"` emits no utilities.
+  turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
   // Uploads go through Server Actions; Vercel caps request bodies at 4.5 MB, so the app does too.
   experimental: { serverActions: { bodySizeLimit: "4.5mb" }, proxyClientMaxBodySize: "5mb" },
   async headers() {
