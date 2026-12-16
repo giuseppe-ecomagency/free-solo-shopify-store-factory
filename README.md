@@ -1,5 +1,7 @@
 # Free Solo – Shopify Store Factory
 
+> **A chi serve:** attività già esistenti, o in avvio ma con prodotti e articoli propri. Per partire da zero con prodotti da trovare (dropshipping) c'è Free Solo E-commerce, che riusa il generatore di temi di questo progetto. Mappa di tutti i progetti: [free-solo-hub](https://github.com/giuseppe-ecomagency/free-solo-hub).
+
 Genera **anteprime e-commerce personalizzate e navigabili** (singole o in serie) per acquisire clienti, e le
 trasforma in **temi Shopify Online Store 2.0** riutilizzabili per lo store definitivo.
 
