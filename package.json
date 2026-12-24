@@ -16,7 +16,8 @@
     "shopify:push": "tsx scripts/shopify-push.ts",
     "shopify:compare": "tsx scripts/shopify-compare.ts",
     "ai:probe": "tsx scripts/ai-probe.ts",
-    "bench": "tsx scripts/bench.ts"
+    "bench": "tsx scripts/bench.ts",
+    "bench:daily-count": "tsx scripts/bench-daily-count.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

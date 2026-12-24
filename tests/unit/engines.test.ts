@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { repo, useMemoryRepo } from "@/lib/db";
 import { migrateLegacyAssets, putAsset, readAsset, storageStats } from "@/lib/assets/store";
-import { createBatch, processQueue, queueStats, retryFailed, setBatchStatus, setSetting, sourceKey } from "@/lib/queue/engine";
+import { createBatch, generationsToday, processQueue, queueStats, retryFailed, setBatchStatus, setSetting, sourceKey } from "@/lib/queue/engine";
 import { runQa, scoreOf, staticChecks } from "@/lib/qa/engine";
 import { approveAssets, buildSalesAssets } from "@/lib/sales/engine";
 import { handoffCsv, importLeads, profilesFromCsv, scoreLead, toSourceInput } from "@/lib/radar/adapter";
@@ -53,6 +53,23 @@ describe("Mass Production Engine", () => {
     const res = await processQueue();
     expect(res.done).toBe(0);
     expect(res.skipped.join()).toMatch(/limite giornaliero/);
+  });
+
+  it("counts only today's completed generations (other days, types and states excluded)", async () => {
+    const r = repo();
+    const now = new Date();
+    const today = now.toISOString();
+    const yesterday = new Date(now.getTime() - 864e5).toISOString();
+    const job = (n: number, over: Record<string, unknown>) => ({ id: `job-${n}`, tenant_id: "default", type: "generate", status: "done", idempotency_key: `k-${n}`, payload: {}, run_after: today, created_at: today, updated_at: today, ...over });
+    await r.insert("jobs", job(1, {}));
+    await r.insert("jobs", job(2, {}));
+    await r.insert("jobs", job(3, { updated_at: yesterday }));
+    await r.insert("jobs", job(4, { type: "qa" }));
+    await r.insert("jobs", job(5, { status: "failed" }));
+    await r.insert("jobs", job(6, { tenant_id: "altro" }));
+    expect(await generationsToday()).toBe(2);
+    expect(await r.count("jobs", { tenant_id: "default" })).toBe(5);
+    expect(await r.count("jobs", {}, { column: "updated_at", from: today.slice(0, 10) })).toBe(5);
   });
 
   it("retries with backoff, then fails, and can be re-queued", async () => {

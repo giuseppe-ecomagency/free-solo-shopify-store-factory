@@ -17,6 +17,11 @@ export interface ListOpts {
   limit?: number;
 }
 
+export interface Since {
+  column: string;
+  from: string;
+}
+
 export interface Repo {
   driver: "sqlite" | "supabase" | "postgres";
   insert(table: string, row: Row): Promise<Row>;
@@ -24,7 +29,8 @@ export interface Repo {
   update(table: string, where: Row, patch: Row): Promise<number>;
   get(table: string, where: Row): Promise<Row | undefined>;
   list(table: string, opts?: ListOpts): Promise<Row[]>;
-  count(table: string, where?: Row): Promise<number>;
+  /** Rows matching `where`; `since` adds `column >= from` (ISO timestamps compare as text). */
+  count(table: string, where?: Row, since?: Since): Promise<number>;
   remove(table: string, where: Row): Promise<number>;
   /** Atomically claim up to n ready jobs (status queued, run_after<=now) and lock them. */
   claimJobs(n: number, lockSeconds: number, tenant: string, types?: string[]): Promise<Row[]>;
@@ -63,7 +69,6 @@ class SqliteRepo implements Repo {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any;
   constructor(file: string) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite"); // not bundled by Turbopack
     if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
@@ -130,9 +135,10 @@ class SqliteRepo implements Repo {
     if (opts.limit) sql += ` LIMIT ${Math.max(1, Math.min(5000, Math.floor(opts.limit)))}`;
     return this.db.prepare(sql).all(...w.vals).map((r: Row) => decode(table, r)!);
   }
-  async count(table: string, where?: Row) {
+  async count(table: string, where?: Row, since?: Since) {
     const w = this.whereSql(where);
-    return Number(this.db.prepare(`SELECT count(*) n FROM ${ident(table)}${w.sql}`).get(...w.vals).n);
+    const more = since ? `${w.sql ? " AND" : " WHERE"} ${ident(since.column)} >= ?` : "";
+    return Number(this.db.prepare(`SELECT count(*) n FROM ${ident(table)}${w.sql}${more}`).get(...w.vals, ...(since ? [since.from] : [])).n);
   }
   async remove(table: string, where: Row) {
     const w = this.whereSql(where);
@@ -218,8 +224,10 @@ class SupabaseRepo implements Repo {
     if (opts.limit) q = q.limit(opts.limit);
     return (this.ok(await q) as Row[]) ?? [];
   }
-  async count(table: string, where?: Row) {
-    const res = await this.filter(this.sb.from(ident(table)).select("*", { count: "exact", head: true }), where);
+  async count(table: string, where?: Row, since?: Since) {
+    let q = this.filter(this.sb.from(ident(table)).select("*", { count: "exact", head: true }), where);
+    if (since) q = q.gte(ident(since.column), since.from);
+    const res = await q;
     if (res.error) throw new Error(res.error.message);
     return res.count ?? 0;
   }
@@ -322,9 +330,10 @@ class PostgresRepo implements Repo {
     if (opts.limit) sql += ` LIMIT ${Math.max(1, Math.min(5000, Math.floor(opts.limit)))}`;
     return (await this.q(sql, w.vals)).map((r) => this.norm(table, r)!);
   }
-  async count(table: string, where?: Row) {
+  async count(table: string, where?: Row, since?: Since) {
     const w = this.whereSql(where);
-    return Number((await this.q(`SELECT count(*) AS n FROM ${ident(table)}${w.sql}`, w.vals))[0]?.n ?? 0);
+    const more = since ? `${w.sql ? " AND" : " WHERE"} ${ident(since.column)} >= $${w.vals.length + 1}` : "";
+    return Number((await this.q(`SELECT count(*) AS n FROM ${ident(table)}${w.sql}${more}`, since ? [...w.vals, since.from] : w.vals))[0]?.n ?? 0);
   }
   async remove(table: string, where: Row) {
     const w = this.whereSql(where);

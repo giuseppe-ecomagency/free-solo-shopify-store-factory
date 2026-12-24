@@ -119,10 +119,13 @@ export async function setSetting(key: string, v: unknown) {
   await audit("settings.update", key, JSON.stringify(v).slice(0, 200));
 }
 
+/**
+ * Generations completed today (UTC day). One COUNT query: the previous version loaded every completed
+ * job (payload and result included) at each worker round, so a batch slowed down as it grew.
+ */
 export async function generationsToday(r: Repo = repo()) {
   const day = new Date().toISOString().slice(0, 10);
-  const rows = await r.list("jobs", { where: { tenant_id: TENANT(), type: "generate", status: "done" }, order: "updated_at desc", limit: 5000 });
-  return rows.filter((j) => String(j.updated_at).startsWith(day)).length;
+  return r.count("jobs", { tenant_id: TENANT(), type: "generate", status: "done" }, { column: "updated_at", from: `${day}T00:00:00.000Z` });
 }
 
 /** Cost/time estimate before launching a batch (shown in the dashboard). */
