@@ -159,7 +159,8 @@ export function planLayout(inp: LayoutInputs): LayoutPlan {
   const spacing = density === "airy" ? Math.max(a.spacing, 1.35) : density === "dense" ? Math.min(a.spacing, 0.92) : Math.min(1.25, Math.max(1.05, a.spacing));
 
   /* ---- storytelling: what leads after the hero */
-  const statements = brandStatements(dna, [inp.headline ?? ""]);
+  // product titles are catalogue data, not brand statements: never reuse them as chapters or quotes
+  const statements = brandStatements(dna, [inp.headline ?? "", ...products.map((p) => p.title)]);
   const canLookbook = withImages >= 3 && (pool.has("lookbook") || pool.has("lookbook-hotspots"));
   let storytelling: Storytelling;
   if (sig?.storytelling && (sig.storytelling !== "lookbook-first" || canLookbook)) {

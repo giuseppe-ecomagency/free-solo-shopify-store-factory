@@ -196,7 +196,10 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
   const lookProducts = products.filter((p) => p.images.some((i) => i.license !== "placeholder"));
   const storyText = (() => {
     const q = plan.copy.quote;
-    const t = decision.copy.story.text;
+    // the about page carries the whole story: the home page shows the opening paragraph only
+    const paras = decision.copy.story.paragraphs ?? [];
+    const sentences = decision.copy.story.text.split(/(?<=[.!?])\s+/).filter(Boolean);
+    const t = paras.length > 1 ? paras[0] : sentences.length > 1 ? sentences.slice(0, Math.ceil(sentences.length / 2)).join(" ") : decision.copy.story.text;
     if (!q || plan.copy.quoteSource !== "description" || !t.includes(q)) return t;
     const rest = t.replace(q, "").replace(/\s+/g, " ").trim();
     return rest.length >= 60 ? rest : t;
@@ -250,7 +253,7 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
         break;
       case "editorial-chapters":
         if (item.variant === "numbered") {
-          home.push(S("editorial-chapters", { heading: decision.copy.story.heading, style: "numbered", reveal }, plan.copy.statements.slice(0, 4).map((t, i) => B("chapter", { title: t, text: "", image: null, link: null, link_label: "" }, i))));
+          home.push(S("editorial-chapters", { heading: locale === "it" ? "In breve" : "At a glance", style: "numbered", reveal }, plan.copy.statements.slice(0, 4).map((t, i) => B("chapter", { title: t, text: "", image: null, link: null, link_label: "" }, i))));
         } else {
           home.push(S("editorial-chapters", { heading: L("nav.collections"), style: "alternating", reveal }, catCollections.slice(0, 3).map((c, i) => B("chapter", { title: c.title, text: i === 0 ? decision.copy.sub : "", image: (c.image ?? ph(`${c.handle}-chapter`, c.title, "editorial")).url, link: `/collections/${c.handle}`, link_label: L("ui.viewAll") }, i))));
         }
