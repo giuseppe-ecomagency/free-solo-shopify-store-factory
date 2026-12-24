@@ -49,6 +49,21 @@ Ultimo controllo completo il 10/12 sera: 218 test unitari, 20 E2E Playwright, ES
 | CI (GitHub Actions) | ✅ | ✅ verde su GitHub | — | — | |
 | Invio messaggi | non previsto | — | — | — | resta al Client Radar/Outreach |
 
+## Aggiornamento 24 dicembre 2026 — Neon, link d'installazione, prova completa
+
+| Voce | Stato |
+|---|---|
+| Database: Supabase → **Neon Postgres** (progetto `free-solo-store-factory`, EU, piano gratuito 0 €) | Implementato · Testato (integrazione 5/5, E2E 20/20 su Neon) · Deployed |
+| Immagini: salvate compresse nel database (tabella `blobs`) | Implementato · Testato |
+| Cloudflare R2 | **Bloccato**: R2 va attivato dalla dashboard Cloudflare (richiede metodo di pagamento). Non necessario finché il database resta sotto 1 GB |
+| Supabase `mfsgctgtutvrhgvrhvbd` | In pausa, non eliminato |
+| Worker GitHub: usa `DATABASE_URL` | Implementato · **Bloccato** finché i secret GitHub (`DATABASE_URL`, `CLOUDFLARE_AI_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, variabile `AI_FREE_TIER_ACK`) non sono inseriti dall'utente |
+| Link d'installazione tema (30 min, solo dopo approvazione della versione) `/api/theme/<token>/theme.zip` e file singoli | Implementato · Testato (unit + produzione: 200 con link valido, 404 senza) · Deployed |
+| Testi ripetuti nelle anteprime (Copywriting QA 68 → 84/100 "Superato") | Corretto · Testato |
+| Prova completa su Neon (brand di prova "Sartoria Brina"): inserimento → generazione → anteprima desktop/mobile → modifica (v2) → QA → export ZIP | Testato (dati di prova dichiarati) |
+| Installazione su Shopify | **Non completata**: lo store di prova Shopify (PreviewStore) non scarica file da URL esterni (themeCreate: "Src is empty"; themeFilesUpsert da URL: nessun file scritto). Serve uno store di sviluppo autorizzato: caricare il ZIP da Negozio online → Temi → Aggiungi tema → Carica file zip |
+| Commercialmente pronto | No: mancano brand reali autorizzati, foto autorizzate e un tema caricato su uno store reale di sviluppo |
+
 ## Definition of Done
 
 | Requisito | Stato |
