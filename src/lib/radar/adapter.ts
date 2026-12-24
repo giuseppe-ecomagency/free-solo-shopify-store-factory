@@ -91,7 +91,6 @@ export function profilesFromCsv(text: string): RadarProfile[] {
 
 /** Read-only access to a Client Radar SQLite database (never writes). */
 export function profilesFromRadarDb(file: string, limit = 2000): RadarProfile[] {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite"); // not bundled by Turbopack
   const db = new DatabaseSync(file, { readOnly: true });
   try {

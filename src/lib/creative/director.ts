@@ -11,12 +11,6 @@ import { ARCHETYPES, FONT_LIBRARY, getArchetype, matchFont, type Archetype } fro
 import { composeCopy, type SartorialCopy } from "../copy/engine";
 import type { ProductLike } from "../copy/facts";
 
-function hash(s: string) {
-  let h = 0;
-  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h;
-}
-
 export interface CreativeDecision {
   archetype: Archetype;
   tokens: DesignTokens;

@@ -53,11 +53,8 @@ async function main() {
     const t0 = performance.now();
     const b = await createBatch(`bench-${n}`, inputs, { mode: "express" });
     const tEnq = performance.now();
-    let done = 0, failed = 0;
     for (;;) {
       const r = await processQueue({ maxJobs: 50, concurrency });
-      done += r.done;
-      failed += r.failed;
       if (!r.claimed) break;
     }
     const tGen = performance.now();

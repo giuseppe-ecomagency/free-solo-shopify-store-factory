@@ -137,7 +137,7 @@ export function MotionController() {
 export function FxController() {
   useEffect(() => {
     const root = document.querySelector<HTMLElement>(".fs-root");
-    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- trusted constant shared with the theme
+    // trusted constant shared with the theme
     new Function("root", FX_JS)(root);
   }, []);
   return null;
