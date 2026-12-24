@@ -13,7 +13,8 @@ import type { Fact } from "@/lib/schema/store";
 import type { QaReport } from "@/lib/qa/engine";
 import type { SalesAssets } from "@/lib/sales/engine";
 import { getReviewState, readinessFor } from "@/lib/qa/review";
-import { DimensionCards, DimensionIssues, IndicatorNote, ReadinessPanel, ReviewPanel } from "../../qa/qa-ui";
+import { deliveryPath } from "@/lib/qa/path";
+import { DeliveryPathPanel, DimensionCards, DimensionIssues, IndicatorNote, ReadinessPanel, ReviewPanel } from "../../qa/qa-ui";
 import { fmtDate, s } from "@/lib/dash";
 import { installLinkAction, previewAction, productionApprovalAction, qaAction, regenerateProject, salesAction, saveEdits } from "../../actions";
 import { EDITABLE_FIELDS } from "@/lib/editor/sections";
@@ -75,10 +76,12 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const ann = spec?.pages.flatMap((p) => p.sections).find((x) => x.type === "announcement-bar");
   const previewPath = preview ? `/p/${preview.token}` : "";
   const industryLabel = dna ? getIndustry(dna.industry.value).label : s(project.industry);
+  const path = deliveryPath({ specVersion: spec?.version ?? null, hasLink: !!preview, readiness: ready, sales: sales ? { status: sales.status, specVersion: sales.specVersion } : null, approval: pdata.productionApproval ?? null });
 
   return (
     <>
       {sp.saved === "1" ? <Toast message="Modifiche salvate come nuova versione (anteprima aggiornata, nessuna rigenerazione)." /> : null}
+      {sp.regenerated ? <Toast message={`Anteprima rigenerata: ora è la versione v${s(project.spec_version)}. QA e revisione vanno ripetuti su questa versione.`} /> : null}
       {sp.warn ? <Toast tone="warning" title="Attenzione" message={sp.warn} /> : null}
       {sp.review ? <Toast tone={sp.review === "approved" ? "success" : "warning"} message={sp.review === "approved" ? "Revisione visiva umana registrata: approvata per questa versione." : "Revisione visiva umana registrata: richieste modifiche."} /> : null}
       {sp.qaQueued ? <Toast tone="info" message="QA completo messo in coda: screenshot e controlli browser li esegue il worker (GitHub Actions). Il risultato comparirà qui." /> : null}
@@ -114,6 +117,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
 
       {pdata.error ? <Alert tone="danger" icon={<TriangleAlert />} title="Errore nell’ultima generazione">{pdata.error}</Alert> : null}
 
+      <DeliveryPathPanel path={path} />
+
       <SectionNav items={[
         { id: "link", label: "Link e anteprima" },
         ...(spec ? [{ id: "editor", label: "Editor" }] : []),
@@ -131,8 +136,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         </div>
         {preview ? (
           <>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <code className="min-w-0 flex-1 truncate !px-3 !py-2 text-[13px]">{previewPath}</code>
+            <div className="flex flex-col gap-2 xl:flex-row xl:items-center">
+              <code className="min-w-0 truncate xl:flex-1 !px-3 !py-2 text-[13px]">{previewPath}</code>
               <div className="flex flex-wrap gap-2">
                 <CopyButton text={previewPath} label="Copia percorso" />
                 <form action={previewAction}><input type="hidden" name="projectId" value={id} /><input type="hidden" name="op" value="rotate" /><SubmitButton className="btn btn-secondary btn-sm" pendingLabel="…">Nuovo link (revoca il vecchio)</SubmitButton></form>

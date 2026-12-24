@@ -37,7 +37,7 @@ export default async function Qa({ searchParams }: { searchParams: Promise<{ f?:
       {sp.saved ? <Toast message="Soglie del QA commerciale salvate." /> : null}
       <PageHeader title="Controllo qualità" description={<>Sei dimensioni per progetto (funzionale, visiva, brand, testi, commerciale, Shopify). “Pronta per l’invio al cliente” richiede: nessun problema bloccante, ogni dimensione sopra soglia, zero immagini segnaposto o in attesa di autorizzazione e la revisione visiva umana della versione esatta.</>} />
       <IndicatorNote />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Kpi label="Progetti con QA" value={latest.size} icon={<ShieldCheck />} tone="accent" />
         <Kpi label="Pronte per l’invio" value={count("ready")} icon={<CircleCheck />} tone="success" href="/dashboard/qa?f=ready" />
         <Kpi label="Da rivedere" value={count("review")} icon={<Eye />} tone={count("review") ? "warning" : "default"} href="/dashboard/qa?f=review" hint="QA da rieseguire o revisione umana mancante" />

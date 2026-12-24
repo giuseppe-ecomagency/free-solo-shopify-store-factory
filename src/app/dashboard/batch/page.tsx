@@ -53,7 +53,7 @@ export default async function Batch({ searchParams }: { searchParams: Promise<Re
       <PageHeader title="Produzione in serie" description="Coda dei job di generazione, controllo qualità e materiali di vendita. Il worker in cloud (GitHub Actions) la elabora ogni 30 minuti nei giorni lavorativi."
         actions={paused ? <span className="badge badge-warning badge-dot">Coda in pausa</span> : <span className="badge badge-success badge-dot">Coda attiva</span>} />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         <Kpi label="In coda" value={stats.queued ?? 0} icon={<Clock />} tone="accent" />
         <Kpi label="In esecuzione" value={stats.running ?? 0} icon={<Loader />} />
         <Kpi label="Completati" value={stats.done ?? 0} icon={<CircleCheck />} tone="success" />
