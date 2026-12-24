@@ -263,5 +263,6 @@ test("revoked link stops working", async ({ page, request }) => {
   await login(page);
   await page.goto(created.jewelry.projectUrl);
   await page.getByRole("button", { name: "Revoca link" }).click();
+  await expect(page.getByRole("button", { name: "Crea link" })).toBeVisible();
   expect((await request.get(created.jewelry.previewPath)).status()).toBe(404);
 });
