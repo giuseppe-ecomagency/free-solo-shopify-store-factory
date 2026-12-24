@@ -55,6 +55,17 @@ test("auth: dashboard and APIs are protected", async ({ page, request }) => {
   expect(w.status()).toBe(200);
 });
 
+test("generator form: invalid input comes back to the form with a readable reason", async ({ page }) => {
+  await login(page);
+  await page.goto("/dashboard/new");
+  await page.getByRole("button", { name: "Genera anteprima" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/new\?error=/);
+  await expect(page.getByTestId("form-error")).toContainText("Indicare almeno il sito web oppure il nome del brand");
+  await page.getByLabel("Sito web del brand").fill("ftp://esempio.test"); // a URL for the browser, not a website for the server
+  await page.getByRole("button", { name: "Genera anteprima" }).click();
+  await expect(page.getByTestId("form-error")).toContainText("Sito web non valido");
+});
+
 for (const s of SECTORS) {
   test(`generate ${s.key} from the dashboard`, async ({ page }) => {
     await login(page);
@@ -70,6 +81,9 @@ for (const s of SECTORS) {
     await expect(page).toHaveURL(/\/dashboard\/projects\/[0-9a-f-]{36}/);
     const ms = Date.now() - t0;
     await expect(page.getByRole("heading", { level: 1 })).toContainText(s.name.split(" (")[0]);
+    // delivery path: generated + link active, the single next action is the QA
+    await expect(page.getByTestId("path-count")).toHaveText("2 di 7 passi");
+    await expect(page.getByTestId("path-next")).toContainText("Esegui il QA");
     const previewPath = (await page.locator("section code").first().textContent())!.trim();
     created[s.key] = { projectUrl: page.url(), previewPath };
     fs.appendFileSync("artifacts/timings.txt", `${s.key}\texpress\t${ms}ms\n`);
@@ -147,6 +161,9 @@ test("QA with real browser screenshots", async ({ page }) => {
     await expect(page.getByTestId("ready-to-send")).toContainText("Non pronta per l’invio al cliente");
     await expect(page.getByTestId("ready-to-send")).toContainText("immagini segnaposto");
     await expect(page.getByText("Punteggi automatici = indicatori, non garanzie")).toBeVisible();
+    // delivery path: QA done, next action = what to fix (placeholder images), not the human review yet
+    await expect(page.getByTestId("path-count")).toHaveText("3 di 7 passi");
+    await expect(page.getByTestId("path-next")).toContainText("Vedi cosa correggere");
     const txt = await page.locator("#qa").innerText();
     fs.appendFileSync("artifacts/qa.txt", `${key}\n${txt}\n\n`);
   }
