@@ -68,3 +68,17 @@ CREATE TABLE IF NOT EXISTS settings(
 `;
 
 export type Row = Record<string, unknown>;
+
+/** Postgres DDL derived from the SQLite one: same columns, JSON columns as jsonb, ISO timestamps kept as text. */
+export function postgresDdl(): string {
+  let ddl = SQLITE_DDL.replace(/\bREAL\b/g, "double precision").replace(/\bINTEGER\b/g, "integer");
+  for (const [table, cols] of Object.entries(JSON_COLS)) {
+    const start = ddl.indexOf(`CREATE TABLE IF NOT EXISTS ${table}(`);
+    const end = ddl.indexOf(");", start);
+    let body = ddl.slice(start, end);
+    for (const c of cols) body = body.replace(new RegExp(`\\b${c} TEXT`), `${c} jsonb`);
+    body = body.replace(/jsonb NOT NULL DEFAULT '\{\}'/g, "jsonb NOT NULL DEFAULT '{}'::jsonb");
+    ddl = ddl.slice(0, start) + body + ddl.slice(end);
+  }
+  return ddl;
+}

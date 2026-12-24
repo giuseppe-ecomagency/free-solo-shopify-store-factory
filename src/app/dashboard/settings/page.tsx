@@ -6,6 +6,7 @@ import { DEFAULT_WEIGHTS } from "@/lib/radar/adapter";
 import { dailyBudget } from "@/lib/ai/router";
 import { logoutEverywhereAction, migrateAssetsAction, settingsAction } from "../actions";
 import { storageStats } from "@/lib/assets/store";
+import { repo } from "@/lib/db";
 import { SESSION_TTL_HOURS } from "@/lib/auth";
 import { Alert, PageHeader } from "@/components/ui";
 import { SubmitButton, ThemeToggle, Toast } from "@/components/ui/client";
@@ -92,7 +93,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           </form>
 
           <form action={migrateAssetsAction}>
-            <Panel id="storage" icon={<Archive />} title="Archivio immagini" description={store.backend === "supabase" ? "Supabase Storage (bucket privato)" : "Database locale"}
+            <Panel id="storage" icon={<Archive />} title="Archivio immagini" description={store.backend === "supabase" ? "Supabase Storage (bucket privato)" : repo().driver === "postgres" ? "Database Postgres (Neon), immagini compresse e deduplicate" : "Database locale"}
               footer={store.legacy ? <SubmitButton className="btn btn-secondary btn-sm" pendingLabel="Sposto…">Sposta le immagini vecchie nell’archivio</SubmitButton> : undefined}>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {([["Immagini", store.assets], ["File unici", store.uniqueBlobs], ["Spazio (WebP)", `${(store.bytes / 1048576).toFixed(1)} MB`], ["Formato vecchio", store.legacy]] as const).map(([k, v]) => (

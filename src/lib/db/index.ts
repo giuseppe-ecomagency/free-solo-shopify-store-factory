@@ -1,12 +1,14 @@
 /**
- * Repository with two interchangeable drivers:
+ * Repository with interchangeable drivers:
  *  - SQLite (node:sqlite) — default for local dev, tests and single-VM deploys.
- *  - Supabase Postgres — cloud (Vercel), enabled when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set.
- * Every query is scoped by tenant_id (tenant isolation); Supabase additionally enforces RLS.
+ *  - Postgres over HTTP (Neon serverless driver) — cloud (Vercel/Netlify), enabled by DATABASE_URL. Preferred.
+ *  - Supabase — legacy, used only when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set and DATABASE_URL is not.
+ * Every query is scoped by tenant_id (tenant isolation).
  */
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { neon } from "@neondatabase/serverless";
 import { JSON_COLS, SQLITE_DDL, type Row } from "./schema";
 
 export interface ListOpts {
@@ -16,7 +18,7 @@ export interface ListOpts {
 }
 
 export interface Repo {
-  driver: "sqlite" | "supabase";
+  driver: "sqlite" | "supabase" | "postgres";
   insert(table: string, row: Row): Promise<Row>;
   upsert(table: string, row: Row, conflict: string[]): Promise<Row>;
   update(table: string, where: Row, patch: Row): Promise<number>;
@@ -243,16 +245,129 @@ class SupabaseRepo implements Repo {
   }
 }
 
+/* ------------------------------------------------- Postgres (Neon over HTTP) */
+
+class PostgresRepo implements Repo {
+  driver = "postgres" as const;
+  private sql: ReturnType<typeof neon>;
+  constructor(url: string) {
+    this.sql = neon(url);
+  }
+  private async q(text: string, params: unknown[] = []): Promise<Row[]> {
+    return (await this.sql.query(text, params)) as Row[];
+  }
+  private whereSql(where: Row = {}, start = 1) {
+    const parts: string[] = [];
+    const vals: unknown[] = [];
+    for (const [k, v] of Object.entries(where)) {
+      if (v === undefined) continue;
+      if (v === null) parts.push(`${ident(k)} IS NULL`);
+      else if (Array.isArray(v)) {
+        vals.push(v.map((x) => (typeof x === "boolean" ? (x ? 1 : 0) : x)));
+        parts.push(`${ident(k)} = ANY($${start + vals.length - 1})`);
+      } else {
+        vals.push(typeof v === "boolean" ? (v ? 1 : 0) : v);
+        parts.push(`${ident(k)} = $${start + vals.length - 1}`);
+      }
+    }
+    return { sql: parts.length ? ` WHERE ${parts.join(" AND ")}` : "", vals };
+  }
+  private norm(table: string, row: Row | undefined): Row | undefined {
+    if (!row) return row;
+    const out: Row = { ...row };
+    for (const k of JSON_COLS[table] ?? []) {
+      if (typeof out[k] !== "string") continue;
+      try {
+        out[k] = JSON.parse(out[k] as string);
+      } catch {
+        /* plain text */
+      }
+    }
+    return out;
+  }
+  private values(r: Row) {
+    return Object.keys(r).map((_, i) => `$${i + 1}`).join(",");
+  }
+  async insert(table: string, row: Row) {
+    const r = encode(table, row);
+    await this.q(`INSERT INTO ${ident(table)} (${Object.keys(r).map(ident).join(",")}) VALUES (${this.values(r)})`, Object.values(r));
+    return row;
+  }
+  async upsert(table: string, row: Row, conflict: string[]) {
+    const r = encode(table, row);
+    const keys = Object.keys(r).map(ident);
+    const upd = keys.filter((k) => !conflict.includes(k)).map((k) => `${k}=excluded.${k}`).join(",");
+    await this.q(`INSERT INTO ${ident(table)} (${keys.join(",")}) VALUES (${this.values(r)}) ON CONFLICT(${conflict.map(ident).join(",")}) DO ${upd ? `UPDATE SET ${upd}` : "NOTHING"}`, Object.values(r));
+    return row;
+  }
+  async update(table: string, where: Row, patch: Row) {
+    const p = encode(table, patch);
+    const keys = Object.keys(p);
+    if (!keys.length) return 0;
+    const w = this.whereSql(where, keys.length + 1);
+    const rows = await this.q(`UPDATE ${ident(table)} SET ${keys.map((k, i) => `${ident(k)}=$${i + 1}`).join(",")}${w.sql} RETURNING 1`, [...Object.values(p), ...w.vals]);
+    return rows.length;
+  }
+  async get(table: string, where: Row) {
+    const w = this.whereSql(where);
+    return this.norm(table, (await this.q(`SELECT * FROM ${ident(table)}${w.sql} LIMIT 1`, w.vals))[0]);
+  }
+  async list(table: string, opts: ListOpts = {}) {
+    const w = this.whereSql(opts.where);
+    let sql = `SELECT * FROM ${ident(table)}${w.sql}`;
+    if (opts.order) {
+      const [col, dir] = opts.order.split(" ");
+      sql += ` ORDER BY ${ident(col)} ${dir?.toLowerCase() === "desc" ? "DESC" : "ASC"}`;
+    }
+    if (opts.limit) sql += ` LIMIT ${Math.max(1, Math.min(5000, Math.floor(opts.limit)))}`;
+    return (await this.q(sql, w.vals)).map((r) => this.norm(table, r)!);
+  }
+  async count(table: string, where?: Row) {
+    const w = this.whereSql(where);
+    return Number((await this.q(`SELECT count(*) AS n FROM ${ident(table)}${w.sql}`, w.vals))[0]?.n ?? 0);
+  }
+  async remove(table: string, where: Row) {
+    const w = this.whereSql(where);
+    if (!w.sql) throw new Error("remove senza filtro non ammesso");
+    return (await this.q(`DELETE FROM ${ident(table)}${w.sql} RETURNING 1`, w.vals)).length;
+  }
+  async claimJobs(n: number, lockSeconds: number, tenant: string, types?: string[]) {
+    const now = nowIso();
+    const until = new Date(Date.now() + lockSeconds * 1000).toISOString();
+    // recover expired locks, then claim atomically: SKIP LOCKED never gives one job to two workers
+    await this.q("UPDATE jobs SET status='queued', locked_until=NULL WHERE status='running' AND locked_until < $1 AND tenant_id=$2", [now, tenant]);
+    const rows = await this.q(
+      `UPDATE jobs SET status='running', locked_until=$1, attempts=attempts+1, updated_at=$2 WHERE id IN (
+         SELECT j.id FROM jobs j LEFT JOIN batches b ON b.id=j.batch_id
+         WHERE j.tenant_id=$3 AND j.status='queued' AND j.run_after<=$2 AND (b.status IS NULL OR b.status='active')${types?.length ? " AND j.type = ANY($5)" : ""}
+         ORDER BY j.priority ASC, j.created_at ASC LIMIT $4 FOR UPDATE OF j SKIP LOCKED) RETURNING *`,
+      types?.length ? [until, now, tenant, n, types] : [until, now, tenant, n],
+    );
+    return rows.map((r) => this.norm("jobs", r)!).sort((a, b) => Number(a.priority) - Number(b.priority) || String(a.created_at).localeCompare(String(b.created_at)));
+  }
+  async enqueueJob(row: Row) {
+    const r = encode("jobs", row);
+    const ins = await this.q(`INSERT INTO jobs (${Object.keys(r).map(ident).join(",")}) VALUES (${this.values(r)}) ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id`, Object.values(r));
+    if (ins.length) return { row, created: true };
+    return { row: (await this.get("jobs", { tenant_id: row.tenant_id, idempotency_key: row.idempotency_key }))!, created: false };
+  }
+  async sumLedger(tenant: string, day: string) {
+    return Number((await this.q("SELECT coalesce(sum(cost_eur),0) AS s FROM ledger WHERE tenant_id=$1 AND day=$2", [tenant, day]))[0]?.s ?? 0);
+  }
+}
+
 /* ---------------------------------------------------------------- factory */
 
 const g = globalThis as unknown as { __fsRepo?: Repo };
 
 export function repo(): Repo {
   if (g.__fsRepo) return g.__fsRepo;
-  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (process.env.DATABASE_URL) {
+    g.__fsRepo = new PostgresRepo(process.env.DATABASE_URL);
+  } else if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
     g.__fsRepo = new SupabaseRepo(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   } else {
-    if (process.env.VERCEL || process.env.NETLIFY) throw new Error("Su Vercel/Netlify servono SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY (il filesystem è in sola lettura)");
+    if (process.env.VERCEL || process.env.NETLIFY) throw new Error("Su Vercel/Netlify serve DATABASE_URL (Postgres/Neon): il filesystem è in sola lettura");
     g.__fsRepo = new SqliteRepo(process.env.FACTORY_DB_PATH || path.join(process.cwd(), ".data", "factory.db"));
   }
   return g.__fsRepo;

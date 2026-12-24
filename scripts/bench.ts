@@ -15,6 +15,7 @@ const sizes = (process.argv[2] ?? "1,10,100").split(",").map(Number).filter((n) 
 const concurrency = Number(process.argv[3] ?? 4);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fs-bench-"));
 process.env.FACTORY_DB_PATH = path.join(dir, "bench.db");
+delete process.env.DATABASE_URL;
 delete process.env.SUPABASE_URL;
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
