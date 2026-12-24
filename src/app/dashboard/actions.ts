@@ -34,9 +34,10 @@ async function appBase() {
 
 /* ------------------------------------------------------------ generator */
 
-export async function createAndGenerate(form: FormData) {
-  await requireOperator();
+/** Reads and validates the "Genera store" form. Throws an Error with a message meant for the operator. */
+async function readGeneratorForm(form: FormData): Promise<{ input: SourceInput; mode: Mode; archetype?: string }> {
   const url = str(form, "url");
+  if (url && !/^https?:\/\/[^\s]+\.[^\s]+$/i.test(url)) throw new Error("Sito web non valido: usare un indirizzo completo, es. https://www.esempio.it");
   const products = str(form, "products")
     .split(/\r?\n/)
     .map((l) => l.split("|").map((x) => x.trim()))
@@ -101,10 +102,27 @@ export async function createAndGenerate(form: FormData) {
       socials: list(str(form, "socials")).filter((u) => /^https:\/\//.test(u)),
     },
   };
-  if (!input.url && !input.manual?.name) throw new Error("Indicare almeno un URL o il nome del brand");
-  const mode = (str(form, "mode") || "express") as Mode;
-  const pid = await createProject(input, { mode });
-  await generate(pid, mode, { archetype: str(form, "archetype") || undefined });
+  if (!input.url && !input.manual?.name) throw new Error("Indicare almeno il sito web oppure il nome del brand");
+  return { input, mode: (str(form, "mode") || "express") as Mode, archetype: str(form, "archetype") || undefined };
+}
+
+export async function createAndGenerate(form: FormData) {
+  await requireOperator();
+  // Validation problems go back to the form with a readable message (in production a thrown Error
+  // would reach the operator as a generic error page, without the reason).
+  let parsed: Awaited<ReturnType<typeof readGeneratorForm>>;
+  try {
+    parsed = await readGeneratorForm(form);
+  } catch (e) {
+    redirect(`/dashboard/new?error=${encodeURIComponent((e as Error).message.slice(0, 300))}`);
+  }
+  const pid = await createProject(parsed.input, { mode: parsed.mode });
+  try {
+    await generate(pid, parsed.mode, { archetype: parsed.archetype });
+  } catch {
+    // generate() stored the reason on the project: the project page shows it and offers "Rigenera"
+    redirect(`/dashboard/projects/${pid}`);
+  }
   redirect(`/dashboard/projects/${pid}?link=${Date.now()}`);
 }
 
@@ -185,7 +203,11 @@ export async function sectionAction(form: FormData) {
 export async function regenerateProject(form: FormData) {
   await requireOperator();
   const pid = str(form, "projectId");
-  await generate(pid, (str(form, "mode") || "express") as Mode, { archetype: str(form, "archetype") || undefined });
+  try {
+    await generate(pid, (str(form, "mode") || "express") as Mode, { archetype: str(form, "archetype") || undefined });
+  } catch {
+    redirect(`/dashboard/projects/${pid}`); // the reason is stored on the project and shown at the top of its page
+  }
   redirect(`/dashboard/projects/${pid}?regenerated=1`);
 }
 
@@ -300,16 +322,21 @@ export async function regenerateSelected(form: FormData) {
 
 export async function importLeadsAction(form: FormData) {
   await requireOperator();
-  let profiles: RadarProfile[] = [];
-  const f = form.get("csv");
-  if (f instanceof File && f.size) {
-    if (f.size > 5_000_000) throw new Error("CSV troppo grande (max 5 MB)");
-    profiles = profilesFromCsv(await f.text());
-  } else if (form.get("fromDb") === "on") {
-    if (!process.env.RADAR_DB_PATH) throw new Error("RADAR_DB_PATH non configurato");
-    profiles = profilesFromRadarDb(process.env.RADAR_DB_PATH);
+  let res: Awaited<ReturnType<typeof importLeads>>;
+  try {
+    let profiles: RadarProfile[] = [];
+    const f = form.get("csv");
+    if (f instanceof File && f.size) {
+      if (f.size > 5_000_000) throw new Error("CSV troppo grande (max 5 MB)");
+      profiles = profilesFromCsv(await f.text());
+    } else if (form.get("fromDb") === "on") {
+      if (!process.env.RADAR_DB_PATH) throw new Error("RADAR_DB_PATH non configurato");
+      profiles = profilesFromRadarDb(process.env.RADAR_DB_PATH);
+    } else throw new Error("Scegliere un file CSV esportato dal Client Radar");
+    res = await importLeads(profiles);
+  } catch (e) {
+    redirect(`/dashboard/leads?error=${encodeURIComponent(`Importazione non riuscita: ${(e as Error).message.slice(0, 200)}`)}`);
   }
-  const res = await importLeads(profiles);
   redirect(`/dashboard/leads?created=${res.created}&updated=${res.updated}`);
 }
 
@@ -359,7 +386,7 @@ export async function settingsAction(form: FormData) {
   const section = str(form, "section");
   if (section === "sender") {
     const email = str(form, "email");
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Email mittente non valida");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) redirect(`/dashboard/settings?error=${encodeURIComponent("Email mittente non valida")}`);
     await setSetting("sender", { name: str(form, "name"), company: str(form, "company"), email, phone: str(form, "phone") || undefined, website: str(form, "website") || undefined, vat: str(form, "vat") || undefined });
   }
   if (section === "prices") {
@@ -383,7 +410,7 @@ export async function settingsAction(form: FormData) {
     try {
       w = JSON.parse(str(form, "weights") || "{}");
     } catch {
-      throw new Error("Pesi non validi: usare JSON, es. {\"noEcommerce\": 30}");
+      redirect(`/dashboard/settings?error=${encodeURIComponent('Pesi non validi: usare JSON, es. {"noEcommerce": 30}')}`);
     }
     const clean = Object.fromEntries(Object.entries(w as object).filter(([, v]) => typeof v === "number" && Number.isFinite(v)));
     await setSetting("lead_weights", clean);
