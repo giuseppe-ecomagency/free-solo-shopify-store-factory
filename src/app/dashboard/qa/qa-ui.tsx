@@ -1,9 +1,10 @@
 /* Commercial QA UI pieces (server components): six dimension cards, ready-to-send checklist, human visual review form. */
-import { CircleCheck, CircleX, Eye, Info, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowRight, Circle, CircleCheck, CircleX, Eye, Info, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { QaReport } from "@/lib/qa/engine";
 import { DIMENSIONS, DIMENSION_HINT, DIMENSION_LABEL, REVIEW_CHECKS, type DimensionResult, type DimensionStatus, type Readiness, type VisualReview } from "@/lib/qa/dimensions";
+import type { DeliveryPath } from "@/lib/qa/path";
 import { fmtDate } from "@/lib/dash";
-import { Alert, ScoreRing, cx } from "@/components/ui";
+import { Alert, Progress, ScoreRing, cx } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
 import { visualReviewAction } from "../actions";
 
@@ -157,6 +158,41 @@ export function ReviewPanel({ projectId, specVersion, review, history }: { proje
           <ul className="mt-2 grid gap-1 text-xs text-muted">{history.map((h) => <li key={h.id}>{fmtDate(h.at)} · v{h.specVersion} · {h.decision === "approved" ? "approvata" : "richiede modifiche"} · {h.by}: {h.note}</li>)}</ul>
         </details>
       ) : null}
+    </section>
+  );
+}
+
+/** Seven-step path to delivery with a single next action (top of the project page). */
+export function DeliveryPathPanel({ path }: { path: DeliveryPath }) {
+  const { next } = path;
+  return (
+    <section aria-labelledby="path-title" data-testid="delivery-path" className="card grid gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h2 id="path-title">Percorso verso la consegna</h2>
+            <span className="text-[13px] text-muted tabular-nums" data-testid="path-count">{path.done} di {path.total} passi</span>
+          </div>
+          <p className="mt-1 text-[13px] text-fg-2">
+            {next ? <><span className="font-semibold text-fg">Prossimo passo: {next.label.toLowerCase()}.</span>{next.detail ? <span className="text-muted"> {next.detail}</span> : null}</> : <span className="font-semibold text-success">Tutti i passi completati per questa versione.</span>}
+          </p>
+        </div>
+        {next ? <a href={next.href} className="btn btn-primary shrink-0" data-testid="path-next">{next.cta}<ArrowRight aria-hidden /></a> : null}
+      </div>
+      <Progress value={path.done} max={path.total} tone={next ? "accent" : "success"} label={`Percorso verso la consegna: ${path.done} di ${path.total} passi`} />
+      <ol className="grid gap-x-4 gap-y-2 text-[12.5px] sm:grid-cols-2 xl:grid-cols-4">
+        {path.steps.map((s, i) => {
+          const current = next?.key === s.key;
+          return (
+            <li key={s.key} aria-current={current ? "step" : undefined}>
+              <a href={s.href} title={s.detail} className={cx("flex items-start gap-2 rounded-lg px-2 py-1.5 no-underline transition-colors hover:bg-surface-2", current && "bg-accent-soft")}>
+                {s.done ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-label="completato" /> : <Circle className={cx("mt-0.5 size-4 shrink-0", current ? "text-accent" : "text-subtle")} aria-label="da fare" />}
+                <span className={cx("min-w-0", s.done ? "text-fg-2" : current ? "font-semibold text-fg" : "text-muted")}>{i + 1}. {s.label}</span>
+              </a>
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }
