@@ -1,6 +1,6 @@
 # Stato del progetto — 10 dicembre 2026 (aggiornato dopo il nucleo commerciale: Social DNA, reference, layout, copy, QA a 6 dimensioni)
 
-Repository: https://github.com/giuseppe-ecomagency/free-solo-shopify-store-factory (privato) · App: https://free-solo-store-factory.vercel.app (Vercel, regione fra1) · Database: Supabase `free-solo-store-factory` (eu-central-1).
+Repository: https://github.com/giuseppe-ecomagency/free-solo-shopify-store-factory (**pubblico**: non salvare segreti, dati personali o file `.env`) · App: https://free-solo-store-factory.vercel.app (Vercel, regione fra1) · Database: Supabase `free-solo-store-factory` (eu-central-1).
 
 Legenda: **Implementato** (codice presente) · **Testato** (test automatici superati) · **Deployato** · **Dati reali** (provato con un'attività reale autorizzata) · **Simulato** · **Bloccato** · **Non implementato**.
 Ultimo controllo completo il 10/12 sera: 218 test unitari, 20 E2E Playwright, ESLint 0 errori, Theme Check 0 problemi, build OK, CI verde, deploy Vercel del commit `695d731`.
@@ -65,6 +65,22 @@ Ultimo controllo completo il 10/12 sera: 218 test unitari, 20 E2E Playwright, ES
 | **Effetti di luce e 3D per brand** (bagliore aurora, luce che segue il cursore, riflesso; inclinazione 3D, parallasse; scelti dallo stile del brand, modificabili nell'editor e nel tema Shopify, spenti con "riduci movimento") | Implementato · Testato (unit + browser: 3D attivo, spento con riduci movimento) · Theme Check 0 |
 | Lettura automatica di Instagram/Facebook/TikTok | **Non implementato per scelta**: vietata dalle condizioni delle piattaforme. Instagram solo via API ufficiale (codice pronto, serve token Meta). Sito web: lettura automatica presente |
 | Commercialmente pronto | No: mancano brand reali autorizzati, foto autorizzate e un tema caricato su uno store reale di sviluppo |
+
+## Aggiornamento 24 dicembre 2026 (sera) — percorso verso la consegna, errori leggibili, contatore giornaliero
+
+Ramo `commerce-radar/upgrade-2026-12-24` (PR verso `main`, **non unita, non deployata**). Verifiche solo in locale: GitHub Actions è bloccata per fatturazione.
+
+| Voce | Stato |
+|---|---|
+| **Percorso verso la consegna** nella pagina del progetto: 7 passi (anteprima, link, QA con browser, requisiti automatici, revisione umana, materiali di vendita, approvazione per lo store), contatore "N di 7" e **un solo pulsante** per il prossimo passo. Non è un nuovo controllo: riassume quelli esistenti, legato alla versione corrente (`src/lib/qa/path.ts`) | Implementato · Testato (12 unit + E2E: "2 di 7" dopo la generazione, "3 di 7" dopo il QA) · Non deployato |
+| **Errori leggibili** al posto della pagina d'errore generica: modulo "Genera store" (fonte mancante, sito non valido), rigenerazione fallita, importazione lead (file mancante, CSV troppo grande), impostazioni (email, pesi) | Implementato · Testato (E2E sul modulo; importazione lead e impostazioni solo a vista) · Non deployato |
+| **Contatore delle generazioni di oggi**: una sola query `COUNT` invece di caricare ogni job completato a ogni giro del worker (`count(…, since)` nei tre driver) | Implementato · Testato (unit su SQLite; `npm run bench:daily-count`: con 1.000 job completati 79 ms → 1,2 ms, con 5.000 437 ms → 1,5 ms) · Driver Postgres e Supabase **non eseguiti** (serve `DATABASE_URL`) |
+| Correzione di conteggio: oltre 5.000 generazioni completate il vecchio contatore si fermava a 5.000 (limite di lettura) | Corretto · Verificato dal benchmark (8.000 job: prima 5.000, ora 8.000) |
+| Difetti visivi a 768 px: riquadri numerici di "Produzione in serie" e "Controllo qualità" con testo sopra le icone; pulsante "Importa" dei lead fuori schermo; percorso del link condivisibile ridotto a 2 caratteri; etichette del grafico troncate a 390 px | Corretti · Verificati con screenshot a 1440/768/390 |
+| Pagina "non disponibile" in italiano per link revocati, scaduti o errati (prima: testo inglese predefinito) | Implementato · Verificato con screenshot |
+| ESLint: su `main` falliva con 2 errori e 7 avvisi (il report precedente indicava 0 errori) | Corretto: 0 errori, 0 avvisi |
+| E2E: porta configurabile con `E2E_PORT` (predefinita 3100) | Implementato · Usato per la prova (porta 3111) |
+| Benchmark completo `npm run bench` prima/dopo | **Non eseguito**: macchina satura durante la sessione; resta valida solo la misura del contatore |
 
 ## Definition of Done
 

@@ -9,7 +9,7 @@
 
 ## Breve termine
 - Fornitore AI a costo zero consentito nello SEE (Ollama su VM, oppure un piano gratuito di cui l'utente accetta i termini).
-- Correggere gli avvisi ESLint preesistenti nei componenti del negozio (non bloccanti, la build passa).
+- ~~Correggere gli avvisi ESLint preesistenti~~ fatto il 24/12/2026 (0 errori, 0 avvisi).
 - Mappatura immagini nei settaggi del tema durante il push.
 
 ## Medio termine

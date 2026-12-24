@@ -105,6 +105,25 @@ Script `scripts/online-smoke.mjs`, contro https://free-solo-store-factory.vercel
 - Benchmark `npm run bench -- 1,10,100 4` (SQLite locale, brand fittizi, nessuna AI): 1 anteprima 0,4 s · 10 in 0,65 s (65 ms l'una) · 100 in 31,9 s (319 ms l'una) · 100 temi esportati (5.533 file) in 77 ms · 0 errori. Il tempo per anteprima cresce con il numero di progetti: da ottimizzare il confronto di somiglianza prima di volumi molto alti.
 - Store Shopify: creato un PreviewStore isolato di prova (non lo store reale), ma il tema **non è stato caricato** (il canale disponibile richiede di riscrivere a mano 130 kB di file). Validazione Shopify ancora da fare: vedi `OPERAZIONI_MANUALI.md` §4.
 
+## Verifica locale del 24/12/2026 (ramo `commerce-radar/upgrade-2026-12-24`)
+
+Windows 11, Node 24.14 (il progetto indica 22.x), SQLite locale, nessun servizio esterno. Macchina molto carica: i tempi non sono indicativi.
+
+| Comando | Prima (`main` 157ad5c) | Dopo |
+|---|---|---|
+| `npx tsc --noEmit -p .` | 0 errori | 0 errori |
+| `npx eslint` | **2 errori, 7 avvisi** | 0 errori, 0 avvisi |
+| `npx vitest run` | 226 superati, 5 saltati (Postgres: serve `DATABASE_URL`) | **239 superati**, 5 saltati |
+| `npm run theme-check` | non eseguito | 0 problemi |
+| `npm run build` | non eseguito | OK (riuscita al terzo tentativo: i primi due falliti per memoria esaurita della macchina, non per il codice) |
+| `E2E_PORT=3111 npx playwright test` | non eseguito | **21/21** in 6,3 min |
+| `npm run bench:daily-count -- 100,1000,5000,8000 15` | 9,6 · 79 · 437 · 517 ms per conteggio | 1,5 · 1,2 · 1,5 · 6,5 ms |
+
+- Controllo a vista con Playwright (build di produzione su 127.0.0.1:3101, un brand inventato "Atelier Nebbia (prova)"): 77 schermate a 1440, 768 e 390 px (11 pagine dell'area operatore vuote e piene, stati di errore, pagina del progetto, tema scuro, anteprima cliente: home, collezione, prodotto, carrello, link inesistente). Dopo le correzioni: nessuno scorrimento orizzontale, un solo H1 per pagina, 0 errori in console (escluso il 404 atteso del link inesistente).
+- Difetti rimasti, visti e non corretti: tabella Brand DNA stretta a 768 px; nome del brand troncato nell'intestazione dell'anteprima a 390 px quando è lungo.
+- Online (sola lettura, `curl`): `/` → 307 → `/login` 200; `/dashboard` 307; `/api/worker` e `/api/radar` 401; link inesistente 404; intestazioni di sicurezza presenti. Il ramo **non è deployato**: online gira ancora `main`.
+- Non eseguiti: test di integrazione Postgres, benchmark completo `npm run bench`, importazione lead e impostazioni con dati non validi (solo lettura del codice e typecheck).
+
 ## Non testato
 - Attività reali (nessun materiale autorizzato fornito), fornitori AI reali, upload e confronto su Shopify, caricamento di immagini dell'operatore su Storage dalla dashboard online, login con la password vera. Vedi STATO.md.
 
