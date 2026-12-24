@@ -65,7 +65,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     r.list("sales_assets", { where: { project_id: id, tenant_id: t }, order: "created_at desc", limit: 1 }),
   ]);
   const installLink = await lastInstallLink(id);
-  const installUrl = installLink ? `${(process.env.APP_BASE_URL ?? "").replace(/\/$/, "")}/api/theme/${installLink.token}` : "";
+  const installUrl = installLink ? `${(process.env.APP_BASE_URL ?? "").replace(/\/$/, "")}/api/theme/${installLink.token}/theme.zip` : "";
   const pdata = project.data as { warnings?: string[]; timings?: Record<string, number>; error?: string; productionApproval?: ProductionApproval };
   const qa = qaRows[0]?.data as QaReport | undefined;
   const sales = salesRows[0]?.data as SalesAssets | undefined;
