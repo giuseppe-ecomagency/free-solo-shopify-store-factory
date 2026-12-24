@@ -62,6 +62,8 @@ Ultimo controllo completo il 10/12 sera: 218 test unitari, 20 E2E Playwright, ES
 | Testi ripetuti nelle anteprime (Copywriting QA 68 → 84/100 "Superato") | Corretto · Testato |
 | Prova completa su Neon (brand di prova "Sartoria Brina"): inserimento → generazione → anteprima desktop/mobile → modifica (v2) → QA → export ZIP | Testato (dati di prova dichiarati) |
 | Installazione su Shopify | **Non completata**: lo store di prova Shopify (PreviewStore) non scarica file da URL esterni (themeCreate: "Src is empty"; themeFilesUpsert da URL: nessun file scritto). Serve uno store di sviluppo autorizzato: caricare il ZIP da Negozio online → Temi → Aggiungi tema → Carica file zip |
+| **Effetti di luce e 3D per brand** (bagliore aurora, luce che segue il cursore, riflesso; inclinazione 3D, parallasse; scelti dallo stile del brand, modificabili nell'editor e nel tema Shopify, spenti con "riduci movimento") | Implementato · Testato (unit + browser: 3D attivo, spento con riduci movimento) · Theme Check 0 |
+| Lettura automatica di Instagram/Facebook/TikTok | **Non implementato per scelta**: vietata dalle condizioni delle piattaforme. Instagram solo via API ufficiale (codice pronto, serve token Meta). Sito web: lettura automatica presente |
 | Commercialmente pronto | No: mancano brand reali autorizzati, foto autorizzate e un tema caricato su uno store reale di sviluppo |
 
 ## Definition of Done

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FX_LABELS, NO_FX } from "@/lib/components/fx";
 import { notFound } from "next/navigation";
 import {
   ArrowDown, ArrowUp, ChevronRight, Download, ExternalLink, Eye, EyeOff, FileSpreadsheet, History, Link2, Package, Palette,
@@ -178,6 +179,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 <label className="field">Font testo<select name="bodyFont" defaultValue={spec.tokens.typography.body.family}>{Object.keys(FONT_LIBRARY).map((f) => <option key={f}>{f}</option>)}</select></label>
                 <label className="field">Arrotondamento (px)<input name="radius" type="number" min={0} max={32} defaultValue={spec.tokens.radius} /></label>
                 <label className="field">Bottoni<select name="buttonStyle" defaultValue={spec.tokens.buttonStyle}><option value="solid">Pieni</option><option value="outline">Contorno</option><option value="underline">Sottolineati</option></select></label>
+                <label className="field">Effetti di luce<select name="fxLight" defaultValue={(spec.tokens.fx ?? NO_FX).light}>{Object.entries(FX_LABELS.light).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+                <label className="field">Profondità e 3D<select name="fxDepth" defaultValue={(spec.tokens.fx ?? NO_FX).depth}>{Object.entries(FX_LABELS.depth).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
               </div>
               {ann ? <label className="field">Barra annunci<input name="announcement" defaultValue={s(ann.settings.text)} maxLength={200} /></label> : null}
             </fieldset>

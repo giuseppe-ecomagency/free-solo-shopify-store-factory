@@ -1,3 +1,4 @@
+import { FX_CSS } from "./fx";
 /**
  * Shared stylesheet of the component library. Used verbatim by the Preview Engine (inlined) and by
  * the Shopify theme (assets/base.css). Tokens are CSS custom properties: preview sets them from the
@@ -408,7 +409,7 @@ export const BASE_CSS = `
 
 export function fullCss(t: DesignTokens) {
   const vars = Object.entries(tokenVars(t)).map(([k, v]) => `${k}:${v}`).join(";");
-  return `.fs-root{${vars}}${BASE_CSS}${BUTTON_CSS[t.buttonStyle]}`;
+  return `.fs-root{${vars}}${BASE_CSS}${FX_CSS}${BUTTON_CSS[t.buttonStyle]}`;
 }
 
 export function googleFontsHref(t: DesignTokens) {

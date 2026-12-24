@@ -1,5 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
+import { FX_JS } from "@/lib/components/fx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 type Line = { key: string; handle: string; title: string; variant: string; price: number | null; currency: string; image: string; qty: number };
@@ -128,6 +129,16 @@ export function MotionController() {
     );
     for (const el of els) if (!el.classList.contains("is-in")) io.observe(el);
     return () => io.disconnect();
+  }, []);
+  return null;
+}
+
+/** light + depth effects: runs the same script the Shopify theme ships (see lib/components/fx.ts) */
+export function FxController() {
+  useEffect(() => {
+    const root = document.querySelector<HTMLElement>(".fs-root");
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- trusted constant shared with the theme
+    new Function("root", FX_JS)(root);
   }, []);
   return null;
 }

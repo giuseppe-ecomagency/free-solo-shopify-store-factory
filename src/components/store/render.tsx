@@ -1,8 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
+import { NO_FX } from "@/lib/components/fx";
 import type { CSSProperties, ReactNode } from "react";
 import type { Collection, Product, Section, StoreSpec } from "@/lib/schema/store";
 import { fullCss, googleFontsHref } from "@/lib/components/css";
-import { CartCount, CollectionFilters, MobileNav, MotionController, ProductForm, CartView, type DrawerItem } from "./client";
+import { CartCount, CollectionFilters, FxController, MobileNav, MotionController, ProductForm, CartView, type DrawerItem } from "./client";
 
 export interface Ctx {
   spec: StoreSpec;
@@ -531,7 +532,7 @@ export function Shell({ ctx, children }: { ctx: Ctx; children: ReactNode }) {
   const navStyle = str(annSection?.settings.nav_style) || "classic";
   const drawer: DrawerItem[] = nav.map((n) => ({ title: n.title, href: link(ctx, n.href), children: (n.children ?? []).map((c) => ({ title: c.title, href: link(ctx, c.href) })) }));
   return (
-    <div className="fs-root" lang={spec.locale}>
+    <div className="fs-root" lang={spec.locale} data-fx-light={(spec.tokens.fx ?? NO_FX).light} data-fx-depth={(spec.tokens.fx ?? NO_FX).depth}>
       <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
       <link rel="stylesheet" href={googleFontsHref(spec.tokens)} />
       <style dangerouslySetInnerHTML={{ __html: fullCss(spec.tokens) }} />
@@ -569,6 +570,7 @@ export function Shell({ ctx, children }: { ctx: Ctx; children: ReactNode }) {
         </div>
       </footer>
       <MotionController />
+      <FxController />
     </div>
   );
 }

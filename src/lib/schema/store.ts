@@ -7,6 +7,7 @@
  * proposed = creative content generated for the concept and never presented as fact).
  */
 import { z } from "zod";
+import { Fx } from "../components/fx";
 
 export const USS_VERSION = "1.0.0";
 
@@ -147,6 +148,8 @@ export const DesignTokens = z.object({
   spacing: z.number().min(0.75).max(1.5), // density multiplier
   imageRatio: z.enum(["portrait", "square", "landscape"]),
   archetype: z.string(),
+  /** light + depth effects (optional: older specs have none) */
+  fx: Fx.optional(),
 });
 export type DesignTokens = z.infer<typeof DesignTokens>;
 

@@ -3,6 +3,7 @@
  * Products: documented products first (verified, with source); otherwise illustrative demo products
  * (isDemo = true, price = null, clearly labelled). Nothing commercial is invented.
  */
+import { fxFor } from "../components/fx";
 import { USS_VERSION, StoreSpec, type BrandDNA, type Collection, type ImageAsset, type Locale, type Page, type Product, type Section } from "../schema/store";
 import type { RawSignals, SourceInput } from "../input/types";
 import { getIndustry, type IndustryProfile } from "../industry/registry";
@@ -188,6 +189,7 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
   const heroIsPlaceholder = heroImg.license === "placeholder";
   const plan = planLayout({ dna, industry, archetype: decision.archetype, products, collections, heroIsPlaceholder, headline: decision.copy.headline });
   decision.tokens.spacing = Math.round(plan.spacing * 100) / 100;
+  decision.tokens.fx = fxFor(decision.tokens.archetype, plan.motion);
   decision.rationale.push(...plan.rationale);
   const reveal = plan.reveal;
   const realScenes = dna.images.filter((i) => i.role !== "logo" && i.license !== "placeholder");

@@ -1,4 +1,5 @@
 "use server";
+import { FxDepth, FxLight } from "@/lib/components/fx";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -130,6 +131,8 @@ export async function saveEdits(form: FormData) {
   if (radius != null && radius >= 0 && radius <= 32) next.tokens.radius = radius;
   const bs = str(form, "buttonStyle");
   if (bs === "solid" || bs === "outline" || bs === "underline") next.tokens.buttonStyle = bs;
+  const fl = FxLight.safeParse(str(form, "fxLight")), fd = FxDepth.safeParse(str(form, "fxDepth"));
+  if (fl.success || fd.success) next.tokens.fx = { light: fl.success ? fl.data : (next.tokens.fx?.light ?? "none"), depth: fd.success ? fd.data : (next.tokens.fx?.depth ?? "none") };
   const home = next.pages.find((p) => p.template === "index");
   if (home) {
     for (const sec of home.sections) {

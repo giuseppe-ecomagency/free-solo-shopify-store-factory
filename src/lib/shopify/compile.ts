@@ -5,6 +5,7 @@
 import JSZip from "jszip";
 import type { Page, Section, StoreSpec } from "../schema/store";
 import { BASE_CSS, BUTTON_CSS } from "../components/css";
+import { FX_CSS, FX_JS, FX_LABELS, NO_FX } from "../components/fx";
 import { SECTIONS, renderSchema, sectionDef, type SettingDef } from "./sections";
 import { STRINGS } from "../i18n/strings";
 import { cleanText } from "../security/sanitize";
@@ -148,6 +149,14 @@ function settingsSchema(spec: StoreSpec) {
         { type: "range", id: "grid_columns", label: "Colonne griglia prodotti", min: 2, max: 5, step: 1, default: t.imageRatio === "landscape" ? 3 : 4 },
       ],
     },
+    {
+      name: "Effetti",
+      settings: [
+        { type: "select", id: "fx_light", label: "Effetti di luce", default: (t.fx ?? NO_FX).light, options: Object.entries(FX_LABELS.light).map(([value, label]) => ({ value, label })) },
+        { type: "select", id: "fx_depth", label: "Profondità e 3D", default: (t.fx ?? NO_FX).depth, options: Object.entries(FX_LABELS.depth).map(([value, label]) => ({ value, label })) },
+        { type: "paragraph", content: "Gli effetti si disattivano da soli per chi ha attivato \"riduci movimento\"; luce che segue il cursore e 3D solo su dispositivi con mouse." },
+      ],
+    },
   ];
 }
 
@@ -159,6 +168,7 @@ function settingsData(spec: StoreSpec) {
     type_header_font: t.typography.heading.shopify, type_body_font: t.typography.body.shopify, heading_transform: t.typography.heading.transform,
     heading_scale: Math.round(t.typography.scale * 50) * 2, base_size: t.typography.baseSize, radius: t.radius, spacing: Math.round(t.spacing * 20) * 5,
     button_style: t.buttonStyle, image_ratio: t.imageRatio, grid_columns: t.imageRatio === "landscape" ? 3 : 4,
+    fx_light: (t.fx ?? NO_FX).light, fx_depth: (t.fx ?? NO_FX).depth,
   };
   return { current, presets: { [spec.tokens.archetype]: current } };
 }
@@ -209,7 +219,7 @@ const THEME_LIQUID = `<!doctype html>
   <script src="{{ 'theme.js' | asset_url }}" defer="defer"></script>
   {{ content_for_header }}
 </head>
-<body class="fs-root">
+<body class="fs-root" data-fx-light="{{ settings.fx_light | default: 'none' }}" data-fx-depth="{{ settings.fx_depth | default: 'none' }}">
   <a class="fs-sr-only" href="#main">{{ 'ui.skip' | t }}</a>
   {% sections 'header-group' %}
   <main id="main" role="main">{{ content_for_layout }}</main>
@@ -250,7 +260,8 @@ const THEME_JS = `(()=>{
       if(v){idInput.value=v.id;add.disabled=!v.available;const u=new URL(location.href);u.searchParams.set('variant',v.id);history.replaceState({},'',u);}
     }));
   });
-})();`;
+})();
+(function(root){${FX_JS}})(document.body);`;
 
 const PRODUCT_CARD = `{%- comment -%} Product card shared by grids. Params: product, index, feature, reveal. {%- endcomment -%}
 <a class="fs-card{% if feature %} fs-card--feature{% endif %}" href="{{ product.url }}"{% if reveal %} data-reveal style="--i: {{ index | default: 0 }}"{% endif %}>
@@ -279,7 +290,7 @@ const PRICE = `{%- liquid
 export function compileTheme(spec: StoreSpec): ThemeFiles {
   const files: ThemeFiles = {};
   files["layout/theme.liquid"] = THEME_LIQUID;
-  files["assets/base.css"] = BASE_CSS + "\n.fs-placeholder{width:100%;height:100%;background:var(--fs-surface);fill:var(--fs-muted)}\n";
+  files["assets/base.css"] = BASE_CSS + FX_CSS + "\n.fs-placeholder{width:100%;height:100%;background:var(--fs-surface);fill:var(--fs-muted)}\n";
   for (const [k, css] of Object.entries(BUTTON_CSS)) files[`assets/buttons-${k}.css`] = css;
   files["assets/theme.js"] = THEME_JS;
   files["snippets/product-card.liquid"] = PRODUCT_CARD;
