@@ -397,3 +397,15 @@ export async function productionApprovalAction(form: FormData) {
   await recordProductionApproval(pid, { store: str(form, "store").toLowerCase(), specVersion: spec.version, note: str(form, "note"), checks: form.getAll("checks").map(String), by: user });
   redirect(`/dashboard/projects/${pid}?approved=${Date.now()}#production`);
 }
+
+export async function installLinkAction(form: FormData) {
+  await requireOperator();
+  const pid = str(form, "projectId");
+  const { createInstallLink } = await import("@/lib/shopify/install-link");
+  const spec = await latestSpec(pid);
+  const project = await repo().get("projects", { id: pid, tenant_id: TENANT() });
+  const approval = (project?.data as { productionApproval?: { specVersion: number; store: string } } | undefined)?.productionApproval;
+  if (!spec || !approval || approval.specVersion !== spec.version) throw new Error("Serve l’approvazione per la produzione della versione attuale");
+  await createInstallLink(pid, spec.version, approval.store);
+  redirect(`/dashboard/projects/${pid}?link=${Date.now()}#production`);
+}

@@ -14,9 +14,10 @@ import type { SalesAssets } from "@/lib/sales/engine";
 import { getReviewState, readinessFor } from "@/lib/qa/review";
 import { DimensionCards, DimensionIssues, IndicatorNote, ReadinessPanel, ReviewPanel } from "../../qa/qa-ui";
 import { fmtDate, s } from "@/lib/dash";
-import { previewAction, productionApprovalAction, qaAction, regenerateProject, salesAction, saveEdits } from "../../actions";
+import { installLinkAction, previewAction, productionApprovalAction, qaAction, regenerateProject, salesAction, saveEdits } from "../../actions";
 import { EDITABLE_FIELDS } from "@/lib/editor/sections";
 import { REQUIRED_CHECKS, type ProductionApproval } from "@/lib/shopify/deploy";
+import { INSTALL_LINK_TTL_MIN, lastInstallLink } from "@/lib/shopify/install-link";
 import { Alert, Card, EmptyState, ScoreRing, StatusBadge, relTime } from "@/components/ui";
 import { CopyButton, SubmitButton, Toast } from "@/components/ui/client";
 import { LivePreview } from "@/components/dash/live-preview";
@@ -63,6 +64,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     r.list("qa_reports", { where: { project_id: id, tenant_id: t }, order: "created_at desc", limit: 1 }),
     r.list("sales_assets", { where: { project_id: id, tenant_id: t }, order: "created_at desc", limit: 1 }),
   ]);
+  const installLink = await lastInstallLink(id);
+  const installUrl = installLink ? `${(process.env.APP_BASE_URL ?? "").replace(/\/$/, "")}/api/theme/${installLink.token}` : "";
   const pdata = project.data as { warnings?: string[]; timings?: Record<string, number>; error?: string; productionApproval?: ProductionApproval };
   const qa = qaRows[0]?.data as QaReport | undefined;
   const sales = salesRows[0]?.data as SalesAssets | undefined;
@@ -365,6 +368,14 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
               <Alert tone={spec && pdata.productionApproval.specVersion !== spec.version ? "warning" : "success"} icon={<ShieldCheck />}>
                 Approvato v{pdata.productionApproval.specVersion} per {pdata.productionApproval.store} il {fmtDate(pdata.productionApproval.at)}{spec && pdata.productionApproval.specVersion !== spec.version ? " — attenzione: esiste una versione più recente, riapprovare" : ""}.
               </Alert>
+            ) : null}
+            {pdata.productionApproval && spec && pdata.productionApproval.specVersion === spec.version ? (
+              <div className="grid gap-2 rounded-xl border border-border bg-surface p-3" data-testid="install-link">
+                <p className="font-medium text-fg">Installazione da link (senza CLI)</p>
+                <p className="text-muted">Link temporaneo ({INSTALL_LINK_TTL_MIN} min) al tema v{spec.version}: in Shopify, Negozio online → Temi → Aggiungi tema, oppure Admin API <code>themeCreate</code> con ruolo non pubblicato.</p>
+                {installLink ? <><code className="block !p-2 break-all">{installUrl}</code><CopyButton text={installUrl} /></> : null}
+                <form action={installLinkAction}><input type="hidden" name="projectId" value={id} /><SubmitButton className="btn btn-secondary btn-sm" pendingLabel="Creo…">{installLink ? "Nuovo link" : "Crea link d’installazione"}</SubmitButton></form>
+              </div>
             ) : null}
           </div>
           <form action={productionApprovalAction} className="grid gap-3 rounded-xl border border-border bg-surface-2 p-4">
