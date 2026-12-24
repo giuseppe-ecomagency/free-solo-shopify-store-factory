@@ -64,3 +64,17 @@ le prove. Per la validazione uso uno store di prova separato. Per lo store di sv
 Il sistema non è pronto per la vendita finché non è stato provato su brand reali che hanno autorizzato l'uso dei
 propri materiali. Per ciascuno: nome, sito o profili, testi del brand, foto prodotto e immagini con diritti
 (caricabili dal generatore, sezione "materiali autorizzati"). Bastano 2-3 brand per la prima validazione.
+
+## Instagram (API ufficiale Meta, gratuita) — attivazione
+
+Serve una volta sola. Il token lo inserisci tu, mai in chat.
+
+1. Un tuo account Instagram **professionale** (Business o Creator) collegato a una Pagina Facebook.
+2. https://developers.facebook.com → **Crea app** → tipo **Business** → aggiungi il prodotto **Instagram** ("API con accesso tramite Facebook").
+3. **Strumenti → Graph API Explorer**: scegli l'app, aggiungi i permessi `instagram_basic`, `pages_show_list`, `pages_read_engagement`, `business_management` → **Generate Access Token** e accetta.
+4. Sempre nell'Explorer esegui `me/accounts?fields=instagram_business_account` → il numero in `instagram_business_account.id` è l'**INSTAGRAM_BUSINESS_ID**.
+5. Token che non scade: Business Settings → Utenti di sistema → crea utente di sistema (Admin) → assegna l'app e la Pagina → **Genera token** con gli stessi permessi. (In alternativa il token "lungo" dura 60 giorni: Access Token Debugger → Estendi.)
+6. Vercel → progetto `free-solo-store-factory` → Settings → Environment Variables: `INSTAGRAM_GRAPH_TOKEN` (Sensitive) e `INSTAGRAM_BUSINESS_ID`, ambienti Production e Preview → Redeploy.
+7. GitHub → Settings → Secrets and variables → Actions: gli stessi due come **secret** (per il worker).
+
+Uso: nel modulo "Genera store" incolla il link del profilo Instagram del brand (o lo username). Il profilo deve essere Business/Creator. Con "Immagini del brand, marcate da autorizzare" le foto del feed entrano nel sito come demo; la consegna al cliente resta bloccata finché il titolare non le autorizza. Versione API predefinita: v26.0 (`INSTAGRAM_GRAPH_VERSION` per cambiarla).

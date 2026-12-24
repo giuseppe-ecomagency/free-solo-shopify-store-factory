@@ -74,7 +74,9 @@ export async function createAndGenerate(form: FormData) {
     if (f.size > 4_000_000) throw new Error(`Immagine troppo grande (max 4 MB in totale per invio): ${f.name}`);
     images.push({ id: crypto.randomUUID(), name: f.name.slice(0, 200), kind: socialKind, rightsDeclared: socialRights, dataUrl: `data:${f.type};base64,${Buffer.from(await f.arrayBuffer()).toString("base64")}` });
   }
-  const igUser = str(form, "instagramUsername").replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/\/.*$/, "");
+  // username from its own field, otherwise from an instagram.com link pasted among the social profiles
+  const igFromSocials = list(str(form, "socials")).find((u) => /^https?:\/\/(www\.)?instagram\.com\/[A-Za-z0-9._]+/i.test(u)) ?? "";
+  const igUser = (str(form, "instagramUsername") || igFromSocials).replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/[/?#].*$/, "");
   if (igUser && !/^[A-Za-z0-9._]{1,30}$/.test(igUser)) throw new Error("Username Instagram non valido");
   const referenceUrls = str(form, "referenceUrls").split(/[\s,]+/).filter((u) => /^https:\/\/[^\s]+$/.test(u)).slice(0, 5);
   const colors = list(str(form, "colors")).filter((c) => /^#[0-9a-fA-F]{6}$/.test(c));

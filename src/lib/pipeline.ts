@@ -58,10 +58,11 @@ async function cachedReference(url: string): Promise<ReferenceFeatures> {
  * Social DNA inputs (async part): pixels of authorized uploads + Instagram Graph API media (when the
  * operator configured their own token). Texts are analysed inside the DNA builder.
  */
-async function buildSocialContext(input: SourceInput, opts: { mode: Mode; brand: string; projectId: string }): Promise<{ social: SocialContext; aiImages: { mime: string; bytes: Buffer }[] }> {
+async function buildSocialContext(input: SourceInput, opts: { mode: Mode; brand: string; projectId: string }): Promise<{ social: SocialContext; aiImages: { mime: string; bytes: Buffer }[]; igMedia: Awaited<ReturnType<typeof downloadMedia>> }> {
   const warnings: string[] = [];
   const feedIn: SocialImageIn[] = [];
   const aiImages: { mime: string; bytes: Buffer }[] = [];
+  let igMedia: Awaited<ReturnType<typeof downloadMedia>> = [];
   for (const im of input.images ?? []) {
     if (!FEED_KINDS.has(im.kind)) continue;
     try {
@@ -82,6 +83,7 @@ async function buildSocialContext(input: SourceInput, opts: { mode: Mode; brand:
         instagram = await fetchBusinessDiscovery(input.instagram.username);
         warnings.push(...instagram.warnings);
         const media = await downloadMedia(instagram, { max: 12 });
+        igMedia = media;
         const igIn = media.map((m, i) => ({ id: m.media.id ?? `ig-${i}`, name: m.media.permalink ?? `instagram post ${i + 1}`, origin: "instagram", bytes: m.bytes }));
         const ig = await analyzeSocialImages(igIn);
         extraPalette = ig.feed?.palette;
@@ -102,7 +104,7 @@ async function buildSocialContext(input: SourceInput, opts: { mode: Mode; brand:
     if (v.ok) social.ai = { value: v.value, provider: v.provider, model: v.model };
     else if (v.attempts.length) warnings.push(`Lettura AI dello stile social non eseguita: ${v.attempts.map((a) => `${a.provider} ${a.outcome}`).join("; ").slice(0, 200)}`);
   }
-  return { social, aiImages };
+  return { social, aiImages, igMedia };
 }
 
 export function newToken() {
@@ -205,7 +207,7 @@ export async function generate(projectId: string, mode: Mode = "express", overri
     timings.images = Date.now() - t0;
 
     // 2b. Social DNA (authorized uploads + Instagram Graph API) and Visual Reference Engine (operator URLs)
-    const { social } = await buildSocialContext(input, { mode, brand: input.manual?.name || input.name || "Brand", projectId });
+    const { social, igMedia } = await buildSocialContext(input, { mode, brand: input.manual?.name || input.name || "Brand", projectId });
     const references: ReferenceFeatures[] = [];
     for (const u of (input.referenceUrls ?? []).slice(0, 5)) {
       try {
@@ -220,6 +222,20 @@ export async function generate(projectId: string, mode: Mode = "express", overri
     const prevVersion = Number(project.dna_version ?? 0);
     const dna = buildBrandDNA({ input, signals, imageStats, previousVersion: prevVersion, social, references });
     assetUrlRewrite(input, dna);
+    // Instagram feed photos (official API) as site images: only when the operator chose brand images
+    // for the demo; stored as assets and marked "authorization pending" (QA blocks delivery until approved)
+    if (input.assetPolicy === "brand-owned-demo" && igMedia.length) {
+      const hasHero = dna.images.some((i) => i.role === "hero");
+      for (const [i, m] of igMedia.entries()) {
+        try {
+          const a = await putAsset({ bytes: m.bytes, kind: "social", projectId, name: m.media.permalink ?? `instagram-${i + 1}`, license: "brand-owned-pending" });
+          dna.images.push({ id: `ig-${a.id}`, url: `/api/assets/${a.id}`, alt: (m.media.caption ?? "").replace(/\s+/g, " ").slice(0, 120) || dna.name.value, license: "brand-owned-pending", role: i === 0 && !hasHero ? "hero" : "lifestyle", prov: { kind: "verified", source: m.media.permalink ?? "instagram", confidence: 0.85 } });
+        } catch {
+          /* an unreadable photo does not stop the generation */
+        }
+      }
+      if (igMedia.length) dna.warnings?.push?.("Foto del profilo Instagram usate solo come demo: autorizzazione del titolare da ottenere prima della pubblicazione.");
+    }
 
     // 3b. advanced: AI visual analysis of the brand imagery (inferred, never facts; fallback = deterministic)
     if (mode === "advanced" && input.images?.length) {

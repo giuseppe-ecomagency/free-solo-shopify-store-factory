@@ -9,7 +9,7 @@ import { buildDiscoveryUrl, downloadMedia, fetchBusinessDiscovery, instagramConf
 import { brightPackshot } from "../helpers/synthetic-images";
 
 const fx = (n: string) => JSON.parse(readFileSync(path.join(__dirname, "../fixtures/social", n), "utf8"));
-const cfg = { token: "TOKEN_abc123", businessId: "17841400000000000", version: "v21.0" };
+const cfg = { token: "TOKEN_abc123", businessId: "17841400000000000", version: "v26.0" };
 
 beforeEach(() => resetInstagramRateLimit());
 
@@ -17,7 +17,7 @@ describe("Instagram Graph API adapter", () => {
   it("builds the business_discovery request on graph.facebook.com only", () => {
     const u = new URL(buildDiscoveryUrl("bottega_lino_test", cfg, 12));
     expect(u.hostname).toBe("graph.facebook.com");
-    expect(u.pathname).toBe("/v21.0/17841400000000000");
+    expect(u.pathname).toBe("/v26.0/17841400000000000");
     expect(u.searchParams.get("fields")).toBe("business_discovery.username(bottega_lino_test){username,biography,followers_count,media.limit(12){id,media_url,caption,media_type,timestamp,permalink}}");
     expect(() => buildDiscoveryUrl("bad){id}", cfg)).toThrow();
   });
@@ -25,7 +25,7 @@ describe("Instagram Graph API adapter", () => {
   it("is configured only with token + numeric business id", () => {
     expect(instagramConfig({})).toBeUndefined();
     expect(instagramConfig({ INSTAGRAM_GRAPH_TOKEN: "x", INSTAGRAM_BUSINESS_ID: "abc" })).toBeUndefined();
-    expect(instagramConfig({ INSTAGRAM_GRAPH_TOKEN: "x", INSTAGRAM_BUSINESS_ID: "1784140000" })?.version).toBe("v21.0");
+    expect(instagramConfig({ INSTAGRAM_GRAPH_TOKEN: "x", INSTAGRAM_BUSINESS_ID: "1784140000" })?.version).toBe("v26.0");
   });
 
   it("parses the recorded response; captions are data, foreign media hosts are dropped", () => {

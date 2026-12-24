@@ -74,7 +74,7 @@ export function instagramConfig(env: Record<string, string | undefined> = proces
   const token = env.INSTAGRAM_GRAPH_TOKEN?.trim();
   const businessId = env.INSTAGRAM_BUSINESS_ID?.trim();
   if (!token || !businessId || !/^\d{5,30}$/.test(businessId)) return undefined;
-  const version = /^v\d{1,2}\.\d$/.test(env.INSTAGRAM_GRAPH_VERSION ?? "") ? env.INSTAGRAM_GRAPH_VERSION! : "v21.0";
+  const version = /^v\d{1,2}\.\d$/.test(env.INSTAGRAM_GRAPH_VERSION ?? "") ? env.INSTAGRAM_GRAPH_VERSION! : "v26.0";
   return { token, businessId, version };
 }
 
@@ -108,7 +108,7 @@ export const resetInstagramRateLimit = () => {
 
 const redact = (s: string, token?: string) => (token ? s.split(token).join("[token]") : s).replace(/access_token=[^&\s]+/g, "access_token=[token]");
 
-export function parseBusinessDiscovery(json: unknown, apiVersion = "v21.0"): InstagramProfile {
+export function parseBusinessDiscovery(json: unknown, apiVersion = "v26.0"): InstagramProfile {
   const err = GraphError.safeParse(json);
   if (err.success) throw new Error(`Instagram Graph API: ${cleanText(redact(err.data.error.message ?? "errore"), 160)}${err.data.error.code ? ` (codice ${err.data.error.code})` : ""}`);
   const parsed = BusinessDiscoveryResponse.safeParse(json);
