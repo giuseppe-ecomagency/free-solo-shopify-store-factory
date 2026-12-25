@@ -78,6 +78,12 @@ export const BrandDNA = z.object({
   logo: ImageAsset.optional(),
   palette: z.array(fact(hex)).default([]),
   fonts: z.array(fact(z.string().max(80))).default([]),
+  /** roles of the brand colors when the brand itself assigned them (Design Engine brand kit) */
+  paletteRoles: fact(z.object({ background: hex.optional(), surface: hex.optional(), text: hex.optional(), muted: hex.optional(), primary: hex.optional(), accent: hex.optional() })).optional(),
+  /** brand families for titles / running text, as named by the brand (resolved against the font library by the Creative Director) */
+  fontRoles: fact(z.object({ heading: z.string().max(80).optional(), body: z.string().max(80).optional() })).optional(),
+  /** Design Engine brand kit this DNA was built from: provenance and the writers' guidelines (never shown to shoppers) */
+  brandKit: z.object({ externalRef: z.string().max(200), slug: z.string().max(81), fingerprint: z.string().max(64), demo: z.boolean(), toneOfVoice: z.string().max(3000).optional(), logoFile: z.string().max(300).optional(), licenseNote: z.string().max(600).optional(), fingerprintVerified: z.boolean().optional(), rolesFromKit: z.array(z.string().max(20)).max(6).optional() }).optional(),
   language: fact(Locale),
   country: fact(z.string().length(2)).optional(),
   industry: fact(z.string()),

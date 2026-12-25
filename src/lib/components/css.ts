@@ -5,6 +5,7 @@ import { FX_CSS } from "./fx";
  * StoreSpec, the theme sets them from settings_data (font_picker / color settings) in theme.liquid.
  */
 import type { DesignTokens } from "../schema/store";
+import { FONT_LIBRARY, fontStack, nearestWeight } from "../creative/archetypes";
 
 export function tokenVars(t: DesignTokens): Record<string, string> {
   return {
@@ -17,8 +18,8 @@ export function tokenVars(t: DesignTokens): Record<string, string> {
     "--fs-accent": t.colors.accent,
     "--fs-border": t.colors.border,
     "--fs-sale": t.colors.sale,
-    "--fs-font-heading": `"${t.typography.heading.family}", Georgia, serif`,
-    "--fs-font-body": `"${t.typography.body.family}", system-ui, sans-serif`,
+    "--fs-font-heading": fontStack(t.typography.heading.family),
+    "--fs-font-body": fontStack(t.typography.body.family),
     "--fs-heading-weight": String(t.typography.heading.weight),
     "--fs-heading-transform": t.typography.heading.transform,
     "--fs-heading-tracking": `${t.typography.heading.tracking}em`,
@@ -336,7 +337,14 @@ export const BASE_CSS = `
 .fs-cart{display:grid;grid-template-columns:1.6fr 1fr;gap:40px}
 .fs-search-form{display:flex;gap:8px;max-width:640px;margin-bottom:28px;flex-wrap:wrap}
 .fs-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-:focus-visible{outline:2px solid var(--fs-primary);outline-offset:2px}
+/* skip link: off-screen until it receives keyboard focus (WCAG 2.4.1) */
+.fs-skip{position:absolute;left:12px;top:-100px;z-index:1000;background:var(--fs-text);color:var(--fs-bg);padding:12px 18px;border-radius:var(--fs-radius);font-weight:600;text-decoration:none}
+.fs-skip:focus{top:12px}
+/* focus ring in the ink colour (always >= 7:1 on the ground) with a ground-coloured halo, so it stays
+   visible on photos, on primary-coloured bands and on brands whose action colour is pale (WCAG 2.4.7, 2.4.11) */
+:focus-visible{outline:2px solid var(--fs-text);outline-offset:2px;box-shadow:0 0 0 4px var(--fs-bg)}
+main:focus{outline:none;box-shadow:none}
+.fs-form-note{margin:10px 0 0;font-size:.9em;flex-basis:100%}
 /* scroll reveal: only when JS marked the page (html.fs-motion); content is visible without JS */
 .fs-motion [data-motion] [data-reveal]{transition:opacity .4s ease,transform .4s cubic-bezier(.2,.7,.2,1);transition-delay:calc(min(var(--i,0),5) * 60ms)}
 .fs-motion [data-motion="fade"] [data-reveal]:not(.is-in){opacity:0}
@@ -389,6 +397,12 @@ export const BASE_CSS = `
   .fs-has-atc{padding-bottom:84px}
   .fs-hero--editorial .fs-hero__media{aspect-ratio:4 / 3}
 }
+@media (max-width: 640px){
+  /* category tiles: two per row instead of one very tall tile per screen */
+  .fs-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .fs-tile__label{font-size:1em;padding:28px 12px 12px;overflow-wrap:anywhere}
+  .fs-tile__label svg{flex:none;width:14px;height:14px}
+}
 @media (max-width: 480px){
   .fs-cart-line{grid-template-columns:72px 1fr;}
   .fs-cart-line>:last-child{grid-column:2}
@@ -412,9 +426,22 @@ export function fullCss(t: DesignTokens) {
   return `.fs-root{${vars}}${BASE_CSS}${FX_CSS}${BUTTON_CSS[t.buttonStyle]}`;
 }
 
-export function googleFontsHref(t: DesignTokens) {
-  const fam = (f: string, w: number[]) => `family=${encodeURIComponent(f).replace(/%20/g, "+")}:wght@${w.join(";")}`;
+/**
+ * Google Fonts stylesheet for the preview, or null when both families are system stacks. Only weights the
+ * family really has are requested: one missing weight makes Google reject the whole stylesheet.
+ */
+export function googleFontsHref(t: DesignTokens): string | null {
   const h = t.typography.heading, b = t.typography.body;
-  const parts = h.family === b.family ? [fam(h.family, [400, 600, 700])] : [fam(h.family, [...new Set([400, h.weight, 700])].sort()), fam(b.family, [400, 600, 700])];
+  const want = new Map<string, Set<number>>();
+  const add = (family: string, weights: number[]) => {
+    if (FONT_LIBRARY[family]?.system) return;
+    const set = want.get(family) ?? new Set<number>();
+    for (const w of weights) set.add(nearestWeight(family, w));
+    want.set(family, set);
+  };
+  add(h.family, [400, h.weight]);
+  add(b.family, [400, 600, 700]);
+  if (!want.size) return null;
+  const parts = [...want].map(([f, ws]) => `family=${encodeURIComponent(f).replace(/%20/g, "+")}:wght@${[...ws].sort((x, y) => x - y).join(";")}`);
   return `https://fonts.googleapis.com/css2?${parts.join("&")}&display=swap`;
 }

@@ -266,3 +266,56 @@ test("revoked link stops working", async ({ page, request }) => {
   await expect(page.getByRole("button", { name: "Crea link" })).toBeVisible();
   expect((await request.get(created.jewelry.previewPath)).status()).toBe(404);
 });
+
+test("Design Engine brand kit: import from the dashboard, brand identity in the preview, idempotent re-import", async ({ page }) => {
+  // Real envelope written by `fsde export store-factory` for a fictional benchmark brand.
+  const kitPath = "tests/fixtures/brandkit/quaderno-sila.json";
+  const logo = "artifacts/kit-logo.svg";
+  fs.writeFileSync(logo, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60"><rect width="240" height="60" fill="#c4532f"/><circle cx="30" cy="30" r="14" fill="#f6fbfa"/></svg>`);
+  await login(page);
+  await page.goto("/dashboard/new");
+  const form = page.getByTestId("brand-kit-form");
+  await form.locator('input[name="kitFile"]').setInputFiles(kitPath);
+  await form.locator('input[name="kitLogo"]').setInputFiles(logo);
+  await form.locator('input[name="kitLogoRights"]').check();
+  await form.getByRole("button", { name: "Importa il brand kit" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/projects\/[0-9a-f-]{36}\?kit=created/);
+  const projectUrl = page.url().split("?")[0];
+  const panel = page.getByTestId("brand-kit-panel");
+  await expect(panel).toContainText("quaderno-sila");
+  await expect(panel).toContainText("brand dimostrativo");
+  await expect(panel).toContainText("#c4532f");
+  const previewPath = (await page.locator("section code").first().textContent())!.trim();
+
+  // the preview wears the kit: ground, ink and action colour, the uploaded logo, no invented catalogue
+  await page.goto(previewPath);
+  const root = page.locator(".fs-root");
+  const css = await root.evaluate((el) => { const s = getComputedStyle(el); return { bg: s.getPropertyValue("--fs-bg").trim(), text: s.getPropertyValue("--fs-text").trim(), primary: s.getPropertyValue("--fs-primary").trim(), heading: s.getPropertyValue("--fs-font-heading") }; });
+  expect(css).toMatchObject({ bg: "#f6fbfa", text: "#1c3b33", primary: "#c4532f" });
+  expect(css.heading).toContain("Newsreader");
+  await expect(page.getByTestId("logo").locator("img")).toHaveAttribute("alt", "Il Quaderno di Sila");
+  await expect(page.getByTestId("demo-banner")).toBeVisible();
+  const body = await page.locator("main").innerText();
+  expect(body).not.toMatch(/Tone of voice|Personalità|\d+[.,]\d{2}\s?€|€\s?\d/);
+  // keyboard: the first Tab lands on a visible skip link
+  await page.keyboard.press("Tab");
+  const skip = page.locator(".fs-skip");
+  await expect(skip).toBeFocused();
+  expect((await skip.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(previewPath);
+  await scrollAll(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `${SHOTS}/brand-kit-mobile.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // the same kit again: same project, nothing regenerated
+  await page.goto("/dashboard/new");
+  await page.getByTestId("brand-kit-form").locator('input[name="kitFile"]').setInputFiles(kitPath);
+  await page.getByTestId("brand-kit-form").getByRole("button", { name: "Importa il brand kit" }).click();
+  await expect(page).toHaveURL(new RegExp(`${projectUrl.split("/").pop()}\\?kit=unchanged`));
+
+  // a file that is not a brand kit is refused without creating a project
+  const res = await page.request.post("/api/brand-kit", { data: { schema: "altro.v1", data: {} } });
+  expect(res.status()).toBe(422);
+});

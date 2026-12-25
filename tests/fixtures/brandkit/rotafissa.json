@@ -1,0 +1,95 @@
+{
+  "id": "a53d478b-62b4-483b-a645-c76e18fd7862",
+  "type": "brand.kit",
+  "schema": "freesolo.brand_kit.v1",
+  "created_at": "2026-12-25T17:37:44.698Z",
+  "data": {
+    "fonte": "design-engine",
+    "external_ref": "bench-protocol-rotafissa",
+    "slug": "rotafissa",
+    "dimostrativo": true,
+    "sourceInput": {
+      "kind": "manual",
+      "name": "Rotafissa",
+      "manual": {
+        "name": "Rotafissa",
+        "industryHint": "ciclofficina di quartiere: riparazioni, revisione stagionale",
+        "colors": [
+          "#f8faff",
+          "#15171d",
+          "#616670",
+          "#1f3c96",
+          "#ffffff",
+          "#3c5fbc",
+          "#d8352c",
+          "#eff3fc"
+        ],
+        "fonts": [
+          "Anybody"
+        ],
+        "city": "Bologna",
+        "country": "IT",
+        "notes": "Tone of voice: - Seconda persona singolare («porta la bici», «scegli lo slot»): è un'officina di quartiere.\n- Frasi corte, verbi di bottega: *smontare, centrare, registrare, ingrassare, ritirare*.\n- Nessun superlativo, nessun «passione», nessun «a 360 gradi». Nessun numero, prezzo, orario, recensione\n  o anno di fondazione senza fonte: segnaposto visibili.\n- Esempio di registro: «Lasci la bici al mattino, la riprendi la sera. Se serve un pezzo, ti chiamiamo prima.»\n  (il «ti chiamiamo prima» è una regola di servizio proposta, da confermare col titolare).\n\nPersonalità: - **Pratica**: una ciclofficina di quartiere esiste per rimettere in strada una bici. Il sito dice cosa si\n  ripara, quando c'è posto e cosa portare, prima di qualsiasi racconto.\n- **Diretta, di bottega**: si parla come al banco, a voce, con le parole giuste per i pezzi (pattini,\n  cavi, raggi, mozzo) spiegate a chi non le conosce.\n- **Ordinata**: ogni bici ha il suo cartellino e il suo turno; il brief nasce dal banco intasato da arrivi\n  senza preavviso (esigenza del Radar).\n- Nome e logo: *rota fissa* è la bici a scatto fisso, dove pedali e ruota girano insieme, senza ruota libera.\n  Il simbolo è una corona dentata con un perno rosso fuori centro: **il brand è un movimento diretto, senza\n  giri a vuoto**.\n\nPubblico: Dal brief, per tipologie (nessun cliente nominato):\n- Chi usa la bici ogni giorno in città e non può restarne senza a lungo: forature, freni, cambio.\n- Chi la riprende in primavera dopo l'inverno: revisione stagionale.\n- Chi vuole una bici montata su misura da un telaio, o una bici usata già sistemata.\nBisogno comune (esigenze del Radar): sapere prima **cosa costa e quanto ci vuole**, e **prenotare uno\nslot** invece di presentarsi e aspettare; chi non sa descrivere il problema ha bisogno di domande guidate.\n\nBrand dimostrativo con dati fittizi."
+      },
+      "locale": "it",
+      "assetPolicy": "placeholders-only",
+      "radarRef": "bench-protocol-rotafissa"
+    },
+    "brand": {
+      "tokens_file": "preview/tokens.json",
+      "colori_totali": 17,
+      "logo_file": "00-inputs/logo/rotafissa.svg",
+      "tone_of_voice": "- Seconda persona singolare («porta la bici», «scegli lo slot»): è un'officina di quartiere.\n- Frasi corte, verbi di bottega: *smontare, centrare, registrare, ingrassare, ritirare*.\n- Nessun superlativo, nessun «passione», nessun «a 360 gradi». Nessun numero, prezzo, orario, recensione\n  o anno di fondazione senza fonte: segnaposto visibili.\n- Esempio di registro: «Lasci la bici al mattino, la riprendi la sera. Se serve un pezzo, ti chiamiamo prima.»\n  (il «ti chiamiamo prima» è una regola di servizio proposta, da confermare col titolare).",
+      "fonti": {
+        "brand": "preview/brand.md",
+        "tokens": "preview/tokens.json",
+        "color_roles": {
+          "ground": "color.ground",
+          "ink": "color.text",
+          "muted": "color.text-muted",
+          "action": "color.accent-surface",
+          "accent": "color.brand.secondary"
+        }
+      }
+    },
+    "fonts": [
+      {
+        "family": "Anybody",
+        "role": "display",
+        "roles": [
+          "display",
+          "body"
+        ],
+        "weights": [
+          100,
+          900
+        ],
+        "variable": true,
+        "styles": [
+          "normal"
+        ],
+        "license": "SIL Open Font License 1.1 (The Anybody Project Authors, https://github.com/Etcetera-Type-Co/Anybody); testo in preview/site/assets/fonts/OFL-Anybody.txt",
+        "commercial_use": true,
+        "source": "npm @fontsource-variable/anybody 5.3.1",
+        "source_url": "https://github.com/Etcetera-Type-Co/Anybody",
+        "self_hosted": true,
+        "files": [
+          "preview/site/assets/fonts/anybody-latin-standard-normal.woff2"
+        ]
+      }
+    ],
+    "color_roles": {
+      "ground": "#f8faff",
+      "ink": "#15171d",
+      "muted": "#616670",
+      "action": "#1f3c96",
+      "accent": "#d8352c"
+    },
+    "warnings": [
+      "logo non incluso: diritti non registrati in 04-art-direction/asset-licenses.json (serve una voce per 00-inputs/logo/rotafissa.svg con \"license\" e \"commercialUse\": true)"
+    ],
+    "licenze": "Font e immagini: verificare asset-licenses.json del progetto prima dell’uso nel negozio; il logo è del cliente.",
+    "istruzioni": "Importare il file nella Store Factory (dashboard → Nuovo → brand kit del Design Engine, oppure POST /api/brand-kit con la busta come corpo); in alternativa incollare sourceInput come dati manuali. Nessun prodotto, prezzo o recensione è incluso: arrivano solo dal catalogo del cliente.",
+    "fingerprint": "f6b518d3d5abc9e3d250a2bd92c46a913149e88c9477634571665678c2e8e40a"
+  }
+}
