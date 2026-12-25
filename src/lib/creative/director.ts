@@ -5,7 +5,7 @@
  */
 import type { BrandDNA, DesignTokens, Locale } from "../schema/store";
 import { contrast, ensureContrast, isNeutral, lightness, luminance, mix, saturation } from "../brand/color";
-import { getIndustry, type IndustryProfile } from "../industry/registry";
+import { industryForBrand, type IndustryProfile } from "../industry/registry";
 import { FASHION_SUBSECTORS, POSITIONING_COPY } from "../fashion/engine";
 import { ARCHETYPES, FONT_LIBRARY, getArchetype, nearestWeight, resolveBrandFont, type Archetype, type FontResolution } from "./archetypes";
 import { composeCopy, type SartorialCopy } from "../copy/engine";
@@ -168,7 +168,7 @@ export interface CopyContext {
 }
 
 export function decide(dna: BrandDNA, locale: Locale, override?: string, copyCtx: CopyContext = {}): CreativeDecision {
-  const industry = getIndustry(dna.industry.value);
+  const industry = industryForBrand(dna);
   const { a, why } = chooseArchetype(dna, industry, override);
   const { tokens, notes } = buildTokens(dna, a, industry);
   return {

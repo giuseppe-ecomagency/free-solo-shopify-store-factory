@@ -286,7 +286,7 @@ export const SECTIONS: SectionDef[] = [
     type: "newsletter", name: "Newsletter", preset: true,
     settings: [heading, { id: "text", type: "text", label: "Testo" }, reveal],
     liquid: `<div class="fs-section fs-newsletter"${MOTION}><div class="fs-container"${RV()}><h2 class="fs-h2">{{ section.settings.heading | escape }}</h2><p>{{ section.settings.text | escape }}</p>
-{%- form 'customer', id: 'fs-newsletter' -%}<input type="hidden" name="contact[tags]" value="newsletter"><label class="fs-sr-only" for="fs-nl-email">Email</label><input id="fs-nl-email" class="fs-input" type="email" name="contact[email]" required autocomplete="email" placeholder="email"><button class="fs-btn" type="submit">{{ 'ui.subscribe' | t }}</button>{%- if form.posted_successfully? -%}<p role="status">✓</p>{%- endif -%}{%- endform -%}
+{%- form 'customer', id: 'fs-newsletter' -%}<input type="hidden" name="contact[tags]" value="newsletter"><label class="fs-sr-only" for="fs-nl-email">{{ 'ui.email' | t }}</label><input id="fs-nl-email" class="fs-input" type="email" name="contact[email]" required autocomplete="email" placeholder="{{ 'ui.emailPlaceholder' | t }}"{% if form.errors %} aria-invalid="true" aria-describedby="fs-nl-error"{% endif %}><button class="fs-btn" type="submit">{{ 'ui.subscribe' | t }}</button>{%- if form.posted_successfully? -%}<p class="fs-form-note" role="status">{{ 'ui.subscribed' | t }}</p>{%- endif -%}{%- if form.errors -%}<div class="fs-form-note" id="fs-nl-error" role="alert">{{ form.errors | default_errors }}</div>{%- endif -%}{%- endform -%}
 </div></div>`,
   },
   {
@@ -325,7 +325,7 @@ export const SECTIONS: SectionDef[] = [
       <fieldset><legend>{{ filter.label | escape }}</legend>
       {%- case filter.type -%}
         {%- when 'list' or 'boolean' -%}{%- for value in filter.values -%}<label><input type="checkbox" name="{{ value.param_name }}" value="{{ value.value }}"{% if value.active %} checked{% endif %} onchange="this.form.submit()"> {{ value.label | escape }} ({{ value.count }})</label>{%- endfor -%}
-        {%- when 'price_range' -%}<label>Min <input class="fs-input" type="number" name="{{ filter.min_value.param_name }}" value="{{ filter.min_value.value | money_without_currency | replace: ',', '' }}"></label><label>Max <input class="fs-input" type="number" name="{{ filter.max_value.param_name }}" value="{{ filter.max_value.value | money_without_currency | replace: ',', '' }}"></label><button class="fs-btn" type="submit">OK</button>
+        {%- when 'price_range' -%}<label>{{ 'ui.min' | t }} <input class="fs-input" type="number" name="{{ filter.min_value.param_name }}" value="{{ filter.min_value.value | money_without_currency | replace: ',', '' }}"></label><label>{{ 'ui.max' | t }} <input class="fs-input" type="number" name="{{ filter.max_value.param_name }}" value="{{ filter.max_value.value | money_without_currency | replace: ',', '' }}"></label><button class="fs-btn" type="submit">{{ 'ui.apply' | t }}</button>
       {%- endcase -%}
       </fieldset>
     {%- endfor -%}
@@ -348,10 +348,10 @@ export const SECTIONS: SectionDef[] = [
     ],
     liquid: `{%- assign current = product.selected_or_first_available_variant -%}
 {%- assign form_id = 'fs-product-form-' | append: section.id -%}
-<div class="fs-section fs-has-atc"><div class="fs-container fs-product fs-product--{{ section.settings.gallery }}" data-fs-product-root>
+<div class="fs-section fs-has-atc"><div class="fs-container fs-product fs-product--{{ section.settings.gallery }}" data-fs-product-root data-fs-section-id="{{ section.id }}">
   <div class="fs-gallery fs-gallery--{{ section.settings.gallery }}">{%- for media in product.media -%}<figure class="fs-gallery__item">{%- if forloop.first -%}{{ media | image_url: width: 1400 | image_tag: loading: 'eager', fetchpriority: 'high', widths: '500, 900, 1400' }}{%- else -%}{{ media | image_url: width: 1400 | image_tag: loading: 'lazy', widths: '500, 900, 1400' }}{%- endif -%}</figure>{%- else -%}<div class="fs-gallery__item">${PH("product-1")}</div>{%- endfor -%}</div>
   <div class="fs-product__info">
-    <nav class="fs-crumbs" aria-label="Breadcrumb"><a href="{{ routes.root_url }}">Home</a><span aria-hidden="true">/</span>{%- if collection != blank -%}<a href="{{ collection.url }}">{{ collection.title | escape }}</a>{%- else -%}<a href="{{ routes.all_products_collection_url }}">{{ 'nav.shop' | t }}</a>{%- endif -%}</nav>
+    <nav class="fs-crumbs" aria-label="{{ 'ui.breadcrumb' | t }}"><a href="{{ routes.root_url }}">{{ 'ui.home' | t }}</a><span aria-hidden="true">/</span>{%- if collection != blank -%}<a href="{{ collection.url }}">{{ collection.title | escape }}</a>{%- else -%}<a href="{{ routes.all_products_collection_url }}">{{ 'nav.shop' | t }}</a>{%- endif -%}</nav>
     {%- if product.vendor != blank -%}<p class="fs-eyebrow">{{ product.vendor | escape }}</p>{%- endif -%}
     <h1 class="fs-h2">{{ product.title | escape }}</h1>
     <div data-fs-price>{% render 'price', product: product, variant: current %}</div>
@@ -366,8 +366,8 @@ export const SECTIONS: SectionDef[] = [
       <input type="hidden" name="id" value="{{ current.id }}" data-fs-variant-id>
       {%- if section.settings.show_size_guide and section.settings.size_guide_page != blank -%}<a class="fs-link" href="{{ section.settings.size_guide_page }}">{{ 'ui.sizeGuide' | t }}</a>{%- endif -%}
       <div class="fs-buy">
-        <div class="fs-qty" role="group" aria-label="{{ 'ui.quantity' | t }}"><button type="button" data-fs-qty="-1" aria-label="-">−</button><input type="number" name="quantity" value="1" min="1" max="99" aria-label="{{ 'ui.quantity' | t }}"><button type="button" data-fs-qty="1" aria-label="+">+</button></div>
-        <button class="fs-btn fs-btn--block" type="submit" name="add"{% unless current.available %} disabled{% endunless %} data-fs-add>{%- if current.available -%}{{ 'ui.addToCart' | t }}{%- else -%}{{ 'ui.soldOut' | t }}{%- endif -%}</button>
+        <div class="fs-qty" role="group" aria-label="{{ 'ui.quantity' | t }}"><button type="button" data-fs-qty="-1" aria-label="{{ 'ui.decrease' | t }}">−</button><input type="number" name="quantity" value="1" min="1" max="99" aria-label="{{ 'ui.quantity' | t }}"><button type="button" data-fs-qty="1" aria-label="{{ 'ui.increase' | t }}">+</button></div>
+        <button class="fs-btn fs-btn--block" type="submit" name="add"{% unless current.available %} disabled{% endunless %} data-fs-add data-label-add="{{ 'ui.addToCart' | t | escape }}" data-label-sold="{{ 'ui.soldOut' | t | escape }}">{%- if current.available -%}{{ 'ui.addToCart' | t }}{%- else -%}{{ 'ui.soldOut' | t }}{%- endif -%}</button>
       </div>
     {%- endform -%}
     <div class="fs-atc-bar" data-fs-atc-bar aria-hidden="true">{%- if product.featured_image != blank -%}{{ product.featured_image | image_url: width: 120 | image_tag: loading: 'lazy', alt: '' }}{%- else -%}<span></span>{%- endif -%}<div style="min-width:0"><div class="fs-atc-bar__title">{{ product.title | escape }}</div>{% render 'price', product: product, variant: current %}</div><button class="fs-btn" type="submit" form="{{ form_id }}" name="add" tabindex="-1"{% unless current.available %} disabled{% endunless %}>{{ 'ui.addToCart' | t }}</button></div>
@@ -416,7 +416,7 @@ export const SECTIONS: SectionDef[] = [
   {
     type: "main-list-collections", name: "Elenco collezioni (tutte)", templates: ["list-collections"],
     settings: [heading],
-    liquid: `<div class="fs-section"><div class="fs-container"><h1 class="fs-h2">{{ section.settings.heading | default: 'ui.collections' | escape }}</h1><div class="fs-tiles">{%- for c in collections -%}<a class="fs-tile" href="{{ c.url }}">{%- if c.featured_image != blank -%}{{ c.featured_image | image_url: width: 800 | image_tag: loading: 'lazy' }}{%- else -%}${PH("collection-3")}{%- endif -%}<span class="fs-tile__label">{{ c.title | escape }}</span></a>{%- endfor -%}</div></div></div>`,
+    liquid: `<div class="fs-section"><div class="fs-container"><h1 class="fs-h2">{%- if section.settings.heading != blank -%}{{ section.settings.heading | escape }}{%- else -%}{{ 'ui.collections' | t }}{%- endif -%}</h1><div class="fs-tiles">{%- for c in collections -%}<a class="fs-tile" href="{{ c.url }}">{%- if c.featured_image != blank -%}{{ c.featured_image | image_url: width: 800 | image_tag: loading: 'lazy' }}{%- else -%}${PH("collection-3")}{%- endif -%}<span class="fs-tile__label">{{ c.title | escape }}</span></a>{%- endfor -%}</div></div></div>`,
   },
   {
     type: "main-blog", name: "Blog", templates: ["blog"],

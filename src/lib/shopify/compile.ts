@@ -118,6 +118,10 @@ function templateJson(page: Page, spec: StoreSpec) {
   return JSON.stringify({ sections, order }, null, 2);
 }
 
+/** The theme editor offers four weights; the spec may carry any value between 300 and 900. */
+const headingWeight = (t: StoreSpec["tokens"]) => [400, 500, 600, 700].reduce((a, b) => (Math.abs(b - t.typography.heading.weight) < Math.abs(a - t.typography.heading.weight) ? b : a));
+const headingTracking = (t: StoreSpec["tokens"]) => Math.max(-40, Math.min(200, Math.round((t.typography.heading.tracking * 1000) / 5) * 5));
+
 function settingsSchema(spec: StoreSpec) {
   const t = spec.tokens;
   return [
@@ -134,6 +138,8 @@ function settingsSchema(spec: StoreSpec) {
       settings: [
         { type: "font_picker", id: "type_header_font", label: "Font titoli", default: t.typography.heading.shopify },
         { type: "font_picker", id: "type_body_font", label: "Font testo", default: t.typography.body.shopify },
+        { type: "select", id: "heading_weight", label: "Peso titoli", info: "Se il font scelto non ha questo peso, il tema usa quello del font.", default: String(headingWeight(t)), options: [{ value: "400", label: "Regular" }, { value: "500", label: "Medium" }, { value: "600", label: "Semibold" }, { value: "700", label: "Bold" }] },
+        { type: "range", id: "heading_tracking", label: "Spaziatura lettere titoli (millesimi di em)", min: -40, max: 200, step: 5, default: headingTracking(t) },
         { type: "select", id: "heading_transform", label: "Maiuscole titoli", default: t.typography.heading.transform, options: [{ value: "none", label: "No" }, { value: "uppercase", label: "Sì" }] },
         { type: "range", id: "heading_scale", label: "Scala titoli (%)", min: 110, max: 160, step: 2, default: Math.round(t.typography.scale * 50) * 2 },
         { type: "range", id: "base_size", label: "Dimensione testo (px)", min: 14, max: 18, step: 1, default: t.typography.baseSize },
@@ -166,6 +172,7 @@ function settingsData(spec: StoreSpec) {
     color_background: t.colors.background, color_surface: t.colors.surface, color_text: t.colors.text, color_muted: t.colors.mutedText, color_primary: t.colors.primary,
     color_on_primary: t.colors.onPrimary, color_accent: t.colors.accent, color_border: t.colors.border, color_sale: t.colors.sale,
     type_header_font: t.typography.heading.shopify, type_body_font: t.typography.body.shopify, heading_transform: t.typography.heading.transform,
+    heading_weight: String(headingWeight(t)), heading_tracking: headingTracking(t),
     heading_scale: Math.round(t.typography.scale * 50) * 2, base_size: t.typography.baseSize, radius: t.radius, spacing: Math.round(t.spacing * 20) * 5,
     button_style: t.buttonStyle, image_ratio: t.imageRatio, grid_columns: t.imageRatio === "landscape" ? 3 : 4,
     fx_light: (t.fx ?? NO_FX).light, fx_depth: (t.fx ?? NO_FX).depth,
@@ -181,6 +188,8 @@ const THEME_LIQUID = `<!doctype html>
   <link rel="canonical" href="{{ canonical_url }}">
   <title>{{ page_title }}{% unless page_title contains shop.name %} &ndash; {{ shop.name }}{% endunless %}</title>
   {%- if page_description -%}<meta name="description" content="{{ page_description | escape }}">{%- endif -%}
+  <meta name="theme-color" content="{{ settings.color_background }}">
+  {% render 'meta-tags' %}
   <link rel="preconnect" href="https://fonts.shopifycdn.com" crossorigin>
   {%- liquid
     assign ratio = '1 / 1'
@@ -189,9 +198,10 @@ const THEME_LIQUID = `<!doctype html>
     elsif settings.image_ratio == 'landscape'
       assign ratio = '4 / 3'
     endif
+    assign header_font = settings.type_header_font | font_modify: 'weight', settings.heading_weight | default: settings.type_header_font
   -%}
   <style>
-    {{ settings.type_header_font | font_face: font_display: 'swap' }}
+    {{ header_font | font_face: font_display: 'swap' }}
     {{ settings.type_body_font | font_face: font_display: 'swap' }}
     {{ settings.type_body_font | font_modify: 'weight', 'bold' | font_face: font_display: 'swap' }}
     .fs-root{
@@ -200,9 +210,9 @@ const THEME_LIQUID = `<!doctype html>
       --fs-accent: {{ settings.color_accent }}; --fs-border: {{ settings.color_border }}; --fs-sale: {{ settings.color_sale }};
       --fs-font-heading: {{ settings.type_header_font.family }}, {{ settings.type_header_font.fallback_families }};
       --fs-font-body: {{ settings.type_body_font.family }}, {{ settings.type_body_font.fallback_families }};
-      --fs-heading-weight: {{ settings.type_header_font.weight }};
+      --fs-heading-weight: {{ header_font.weight }};
       --fs-heading-transform: {{ settings.heading_transform }};
-      --fs-heading-tracking: 0em;
+      --fs-heading-tracking: {{ settings.heading_tracking | divided_by: 1000.0 }}em;
       --fs-scale: {{ settings.heading_scale | divided_by: 100.0 }};
       --fs-base: {{ settings.base_size }}px;
       --fs-radius: {{ settings.radius }}px;
@@ -220,12 +230,43 @@ const THEME_LIQUID = `<!doctype html>
   {{ content_for_header }}
 </head>
 <body class="fs-root" data-fx-light="{{ settings.fx_light | default: 'none' }}" data-fx-depth="{{ settings.fx_depth | default: 'none' }}">
-  <a class="fs-sr-only" href="#main">{{ 'ui.skip' | t }}</a>
+  <a class="fs-skip" href="#main">{{ 'ui.skip' | t }}</a>
   {% sections 'header-group' %}
-  <main id="main" role="main">{{ content_for_layout }}</main>
+  <main id="main" role="main" tabindex="-1">{{ content_for_layout }}</main>
   {% sections 'footer-group' %}
 </body>
 </html>
+`;
+
+/** Social sharing metadata and product structured data: only what the store itself documents. */
+const META_TAGS = `{%- liquid
+  assign og_title = page_title | default: shop.name
+  assign og_type = 'website'
+  assign og_description = page_description | default: shop.description | default: shop.name
+  if request.page_type == 'product'
+    assign og_type = 'product'
+  elsif request.page_type == 'article'
+    assign og_type = 'article'
+  endif
+-%}
+<meta property="og:site_name" content="{{ shop.name | escape }}">
+<meta property="og:url" content="{{ canonical_url }}">
+<meta property="og:title" content="{{ og_title | escape }}">
+<meta property="og:type" content="{{ og_type }}">
+<meta property="og:description" content="{{ og_description | escape }}">
+{%- if page_image -%}
+  <meta property="og:image" content="https:{{ page_image | image_url: width: 1200 }}">
+  <meta property="og:image:width" content="{{ page_image.width }}">
+  <meta property="og:image:height" content="{{ page_image.height }}">
+  <meta name="twitter:card" content="summary_large_image">
+{%- else -%}
+  <meta name="twitter:card" content="summary">
+{%- endif -%}
+{%- if request.page_type == 'product' and product -%}
+  <meta property="og:price:amount" content="{{ product.price | money_without_currency | strip_html }}">
+  <meta property="og:price:currency" content="{{ cart.currency.iso_code }}">
+  <script type="application/ld+json">{{ product | structured_data }}</script>
+{%- endif -%}
 `;
 
 const THEME_JS = `(()=>{
@@ -257,7 +298,13 @@ const THEME_JS = `(()=>{
     root.querySelectorAll('[data-fs-option]').forEach((r)=>r.addEventListener('change',()=>{
       const sel=[...root.querySelectorAll('[data-fs-option]:checked')].map((x)=>x.value);
       const v=variants.find((x)=>x.options.every((o,i)=>o===sel[i]));
-      if(v){idInput.value=v.id;add.disabled=!v.available;const u=new URL(location.href);u.searchParams.set('variant',v.id);history.replaceState({},'',u);}
+      if(!v){add.disabled=true;if(add.dataset.labelSold)add.textContent=add.dataset.labelSold;return;}
+      idInput.value=v.id;add.disabled=!v.available;
+      if(add.dataset.labelAdd)add.textContent=v.available?add.dataset.labelAdd:add.dataset.labelSold;
+      const u=new URL(location.href);u.searchParams.set('variant',v.id);history.replaceState({},'',u);
+      /* price of the selected variant: rendered by Shopify (money format, compare-at, unit price), never computed here */
+      const sid=root.dataset.fsSectionId;const price=root.querySelector('[data-fs-price]');
+      if(sid&&price){const req=String(v.id);root.dataset.fsVariantReq=req;fetch(location.pathname+'?variant='+v.id+'&section_id='+encodeURIComponent(sid)).then((r)=>r.ok?r.text():'').then((html)=>{if(!html||root.dataset.fsVariantReq!==req)return;const fresh=new DOMParser().parseFromString(html,'text/html').querySelector('[data-fs-price]');if(fresh)price.innerHTML=fresh.innerHTML;}).catch(()=>{});}
     }));
   });
 })();
@@ -290,6 +337,7 @@ const PRICE = `{%- liquid
 export function compileTheme(spec: StoreSpec): ThemeFiles {
   const files: ThemeFiles = {};
   files["layout/theme.liquid"] = THEME_LIQUID;
+  files["snippets/meta-tags.liquid"] = META_TAGS;
   files["assets/base.css"] = BASE_CSS + FX_CSS + "\n.fs-placeholder{width:100%;height:100%;background:var(--fs-surface);fill:var(--fs-muted)}\n";
   for (const [k, css] of Object.entries(BUTTON_CSS)) files[`assets/buttons-${k}.css`] = css;
   files["assets/theme.js"] = THEME_JS;
@@ -320,9 +368,10 @@ export function compileTheme(spec: StoreSpec): ThemeFiles {
   files["config/settings_data.json"] = JSON.stringify(settingsData(spec), null, 2);
 
   // locales: default + others
-  const extraKeys = { "ui.sale": "Sale", "ui.from": "da", "ui.skip": "Vai al contenuto", "ui.giftCard": "Gift card" };
+  const extraKeys = { "ui.sale": "Sale", "ui.from": "da", "ui.skip": "Vai al contenuto", "ui.giftCard": "Gift card", "ui.home": "Home", "ui.breadcrumb": "Percorso", "ui.min": "Min", "ui.max": "Max", "ui.apply": "Applica", "ui.email": "Email", "ui.emailPlaceholder": "nome@esempio.it", "ui.subscribed": "Iscrizione ricevuta. Grazie.", "ui.decrease": "Diminuisci quantità", "ui.increase": "Aumenta quantità" };
+  const extraKeysEn = { "ui.from": "from", "ui.skip": "Skip to content", "ui.breadcrumb": "Breadcrumb", "ui.apply": "Apply", "ui.emailPlaceholder": "name@example.com", "ui.subscribed": "Subscription received. Thank you.", "ui.decrease": "Decrease quantity", "ui.increase": "Increase quantity" };
   for (const l of spec.locales) {
-    const flat = { ...STRINGS.it, ...extraKeys, ...EXTRA_STRINGS.it, ...(l !== "it" ? { ...STRINGS.en, ...EXTRA_STRINGS.en, "ui.from": "from", "ui.skip": "Skip to content" } : {}), ...STRINGS[l], ...(spec.translations[l] ?? {}) };
+    const flat = { ...STRINGS.it, ...extraKeys, ...EXTRA_STRINGS.it, ...(l !== "it" ? { ...STRINGS.en, ...EXTRA_STRINGS.en, ...extraKeysEn } : {}), ...STRINGS[l], ...(spec.translations[l] ?? {}) };
     const isDefault = l === spec.locale;
     files[`locales/${l}${isDefault ? ".default" : ""}.json`] = JSON.stringify(nest(flat), null, 2);
   }

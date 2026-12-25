@@ -185,3 +185,14 @@ export const INDUSTRIES: IndustryProfile[] = [
 export function getIndustry(id: string): IndustryProfile {
   return INDUSTRIES.find((i) => i.id === id) ?? INDUSTRIES.find((i) => i.id === "general")!;
 }
+
+/**
+ * A Design Engine brand kit carries identity, not a catalogue: the product lines of the sector ("Running",
+ * "Fitness" for anything classified as sport) would be invented for that brand. Until the client's catalogue
+ * arrives, the illustrative products are grouped under names that claim nothing about what the brand sells.
+ */
+export const NEUTRAL_DEMO_CATEGORIES = ["Novità", "Selezione", "Collezione"];
+export function industryForBrand(dna: { industry: { value: string }; brandKit?: unknown }): IndustryProfile {
+  const industry = getIndustry(dna.industry.value);
+  return dna.brandKit ? { ...industry, demoCategories: NEUTRAL_DEMO_CATEGORIES } : industry;
+}

@@ -523,7 +523,7 @@ function Mega({ ctx, items }: { ctx: Ctx; items: { title: string; href: string }
   );
 }
 
-export function Shell({ ctx, children }: { ctx: Ctx; children: ReactNode }) {
+export function Shell({ ctx, children }: { ctx: Ctx; children?: ReactNode }) {
   const { spec } = ctx;
   const nav = spec.navigation.main;
   const index = spec.pages.find((p) => p.template === "index") ?? spec.pages[0];
@@ -536,6 +536,7 @@ export function Shell({ ctx, children }: { ctx: Ctx; children: ReactNode }) {
     <div className="fs-root" lang={spec.locale} data-fx-light={(spec.tokens.fx ?? NO_FX).light} data-fx-depth={(spec.tokens.fx ?? NO_FX).depth}>
       {fontsHref ? <><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" /><link rel="stylesheet" href={fontsHref} /></> : null}
       <style dangerouslySetInnerHTML={{ __html: fullCss(spec.tokens) }} />
+      <a className="fs-skip" href="#main">{tr(ctx, "Vai al contenuto", "Skip to content")}</a>
       <div className="fs-demo-banner" role="note" data-testid="demo-banner"><strong>DEMO</strong> · {spec.disclaimers[0]}</div>
       {announcement ? <SectionView ctx={ctx} s={announcement} /> : null}
       <header className={`fs-header fs-header--${navStyle}`} data-nav={navStyle}>
@@ -558,7 +559,7 @@ export function Shell({ ctx, children }: { ctx: Ctx; children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main id="main">{children}</main>
+      <main id="main" tabIndex={-1}>{children}</main>
       <footer className="fs-footer">
         <div className="fs-container">
           <div className="fs-footer__grid">

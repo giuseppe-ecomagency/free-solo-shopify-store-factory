@@ -337,7 +337,14 @@ export const BASE_CSS = `
 .fs-cart{display:grid;grid-template-columns:1.6fr 1fr;gap:40px}
 .fs-search-form{display:flex;gap:8px;max-width:640px;margin-bottom:28px;flex-wrap:wrap}
 .fs-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-:focus-visible{outline:2px solid var(--fs-primary);outline-offset:2px}
+/* skip link: off-screen until it receives keyboard focus (WCAG 2.4.1) */
+.fs-skip{position:absolute;left:12px;top:-100px;z-index:1000;background:var(--fs-text);color:var(--fs-bg);padding:12px 18px;border-radius:var(--fs-radius);font-weight:600;text-decoration:none}
+.fs-skip:focus{top:12px}
+/* focus ring in the ink colour (always >= 7:1 on the ground) with a ground-coloured halo, so it stays
+   visible on photos, on primary-coloured bands and on brands whose action colour is pale (WCAG 2.4.7, 2.4.11) */
+:focus-visible{outline:2px solid var(--fs-text);outline-offset:2px;box-shadow:0 0 0 4px var(--fs-bg)}
+main:focus{outline:none;box-shadow:none}
+.fs-form-note{margin:10px 0 0;font-size:.9em;flex-basis:100%}
 /* scroll reveal: only when JS marked the page (html.fs-motion); content is visible without JS */
 .fs-motion [data-motion] [data-reveal]{transition:opacity .4s ease,transform .4s cubic-bezier(.2,.7,.2,1);transition-delay:calc(min(var(--i,0),5) * 60ms)}
 .fs-motion [data-motion="fade"] [data-reveal]:not(.is-in){opacity:0}
@@ -389,6 +396,12 @@ export const BASE_CSS = `
   .fs-atc-bar{display:grid}
   .fs-has-atc{padding-bottom:84px}
   .fs-hero--editorial .fs-hero__media{aspect-ratio:4 / 3}
+}
+@media (max-width: 640px){
+  /* category tiles: two per row instead of one very tall tile per screen */
+  .fs-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .fs-tile__label{font-size:1em;padding:28px 12px 12px;overflow-wrap:anywhere}
+  .fs-tile__label svg{flex:none;width:14px;height:14px}
 }
 @media (max-width: 480px){
   .fs-cart-line{grid-template-columns:72px 1fr;}

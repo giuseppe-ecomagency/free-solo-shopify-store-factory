@@ -25,7 +25,7 @@ describe("effects layer (light + depth)", () => {
   it("every generated store carries effects in preview and theme", () => {
     const s = spec();
     expect(s.tokens.fx).toBeDefined();
-    const html = renderToString(createElement(Shell, { ctx: { spec: s, base: "/p/t", token: "t" }, children: null }));
+    const html = renderToString(createElement(Shell, { ctx: { spec: s, base: "/p/t", token: "t" } }, null));
     expect(html).toContain(`data-fx-light="${s.tokens.fx!.light}"`);
     expect(fullCss(s.tokens)).toContain(".fs-fx");
     const files = compileTheme(s) as Record<string, string>;
@@ -42,10 +42,17 @@ describe("effects layer (light + depth)", () => {
     expect(() => run(null)).not.toThrow();
   });
 
+  it("keyboard users get a skip link before the demo banner in the preview", () => {
+    const html = renderToString(createElement(Shell, { ctx: { spec: spec(), base: "/p/t", token: "t" } }, null));
+    expect(html.indexOf('class="fs-skip"')).toBeGreaterThan(-1);
+    expect(html.indexOf('class="fs-skip"')).toBeLessThan(html.indexOf('class="fs-demo-banner"'));
+    expect(html).toContain('<main id="main" tabindex="-1">');
+  });
+
   it("older specs without effects still render", () => {
     const s = spec();
     delete s.tokens.fx;
-    const html = renderToString(createElement(Shell, { ctx: { spec: s, base: "/p/t", token: "t" }, children: null }));
+    const html = renderToString(createElement(Shell, { ctx: { spec: s, base: "/p/t", token: "t" } }, null));
     expect(html).toContain('data-fx-light="none"');
   });
 });
