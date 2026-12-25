@@ -5,6 +5,7 @@ import { FX_CSS } from "./fx";
  * StoreSpec, the theme sets them from settings_data (font_picker / color settings) in theme.liquid.
  */
 import type { DesignTokens } from "../schema/store";
+import { FONT_LIBRARY, fontStack, nearestWeight } from "../creative/archetypes";
 
 export function tokenVars(t: DesignTokens): Record<string, string> {
   return {
@@ -17,8 +18,8 @@ export function tokenVars(t: DesignTokens): Record<string, string> {
     "--fs-accent": t.colors.accent,
     "--fs-border": t.colors.border,
     "--fs-sale": t.colors.sale,
-    "--fs-font-heading": `"${t.typography.heading.family}", Georgia, serif`,
-    "--fs-font-body": `"${t.typography.body.family}", system-ui, sans-serif`,
+    "--fs-font-heading": fontStack(t.typography.heading.family),
+    "--fs-font-body": fontStack(t.typography.body.family),
     "--fs-heading-weight": String(t.typography.heading.weight),
     "--fs-heading-transform": t.typography.heading.transform,
     "--fs-heading-tracking": `${t.typography.heading.tracking}em`,
@@ -412,9 +413,22 @@ export function fullCss(t: DesignTokens) {
   return `.fs-root{${vars}}${BASE_CSS}${FX_CSS}${BUTTON_CSS[t.buttonStyle]}`;
 }
 
-export function googleFontsHref(t: DesignTokens) {
-  const fam = (f: string, w: number[]) => `family=${encodeURIComponent(f).replace(/%20/g, "+")}:wght@${w.join(";")}`;
+/**
+ * Google Fonts stylesheet for the preview, or null when both families are system stacks. Only weights the
+ * family really has are requested: one missing weight makes Google reject the whole stylesheet.
+ */
+export function googleFontsHref(t: DesignTokens): string | null {
   const h = t.typography.heading, b = t.typography.body;
-  const parts = h.family === b.family ? [fam(h.family, [400, 600, 700])] : [fam(h.family, [...new Set([400, h.weight, 700])].sort()), fam(b.family, [400, 600, 700])];
+  const want = new Map<string, Set<number>>();
+  const add = (family: string, weights: number[]) => {
+    if (FONT_LIBRARY[family]?.system) return;
+    const set = want.get(family) ?? new Set<number>();
+    for (const w of weights) set.add(nearestWeight(family, w));
+    want.set(family, set);
+  };
+  add(h.family, [400, h.weight]);
+  add(b.family, [400, 600, 700]);
+  if (!want.size) return null;
+  const parts = [...want].map(([f, ws]) => `family=${encodeURIComponent(f).replace(/%20/g, "+")}:wght@${[...ws].sort((x, y) => x - y).join(";")}`);
   return `https://fonts.googleapis.com/css2?${parts.join("&")}&display=swap`;
 }

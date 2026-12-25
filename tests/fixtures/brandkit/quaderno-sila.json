@@ -1,0 +1,51 @@
+{
+  "id": "2bf239ee-ad0b-4f36-aaf2-a960cd20a0fc",
+  "type": "brand.kit",
+  "schema": "freesolo.brand_kit.v1",
+  "created_at": "2026-12-25T10:59:24.859Z",
+  "data": {
+    "fonte": "design-engine",
+    "external_ref": "bench-protocol-quaderno-sila",
+    "slug": "quaderno-sila",
+    "dimostrativo": true,
+    "sourceInput": {
+      "kind": "manual",
+      "name": "Il Quaderno di Sila",
+      "manual": {
+        "name": "Il Quaderno di Sila",
+        "industryHint": "rivista editoriale indipendente di cultura, paesaggio e mest",
+        "colors": [
+          "#f6fbfa",
+          "#1c3b33",
+          "#616765",
+          "#c4532f",
+          "#b2431e",
+          "#ffffff",
+          "#012019",
+          "#f0f5f3"
+        ],
+        "fonts": [
+          "Piazzolla"
+        ],
+        "city": "Camigliatello Silano",
+        "country": "IT",
+        "notes": "Tone of voice: - **Lessico**: concreto e di mestiere: *numero, rubrica, firma, taccuino, sentiero, bosco, bottega, forno, stagione*. I nomi dei luoghi scritti per intero.\n- **Ritmo**: frasi brevi per i titoli e le istruzioni; frasi più distese nei testi di lettura. Una sola idea per titolo.\n- **Persona**: la redazione parla in prima persona plurale («scriviamo», «ti mandiamo»), dà del tu al lettore.\n- **Da non dire**: superlativi turistici («incantevole», «magico», «autentico», «hidden gem»); numeri di lettori, premi, «la rivista più letta»; urgenza finta nella newsletter; «Scopri di più».\n- **CTA**: verbi precisi con oggetto: «Iscriviti alla lettera», «Leggi il numero», «Proponi un articolo».\n\nPersonalità: - **Fatti dal brief**: piccola redazione indipendente; quattro numeri l'anno; temi: paesaggio, boschi, mestieri e cucina della Sila; base dichiarata a Camigliatello Silano; oggi gli articoli vivono in un PDF che da telefono non si legge; manca un'iscrizione alla newsletter.\n- **Carattere proposto** (assunzione, da confermare): *paziente, preciso, del posto*. Un quaderno da campo: chi scrive va a vedere, annota, misura, torna. Non è una rivista di viaggio che vende l'altopiano: lo osserva da dentro.\n- **Tensione da tenere**: rigore d'archivio (numeri, rubriche, firme, date) contro il calore di chi racconta un mestiere o una ricetta. Il sito deve essere ordinato come un indice e caldo come una pagina scritta a mano, senza diventare nostalgico.\n- **Dal logo**: una pagina rigata le cui righe si piegano nel profilo dell'altopiano; la riga rossa del margine. Verde pino profondo (#1c3b33) come inchiostro, ruggine (#c4532f) come segno di correzione/margine.\n\nPubblico: Assunzioni (nessun dato sui lettori: nessun numero di lettori o iscritti verrà mostrato).\n1. **Lettori già affezionati** che oggi scaricano il PDF: vogliono leggere dal telefono, ritrovare un articolo, sapere quando esce il numero nuovo → indice chiaro, archivio, newsletter.\n2. **Chi vive o torna in Sila** (residenti, famiglie emigrate): cerca nomi, luoghi e mestieri riconoscibili → rubriche e firme in primo piano.\n3. **Curiosi di paesaggio e cucina di montagna** arrivati da un link condiviso: atterrano su un articolo → l'articolo deve reggersi da solo e proporre l'iscrizione alla fine.\n4. **Collaboratori potenziali** (fotografi, scrittori, artigiani da raccontare): cercano come proporre un pezzo o segnalare una storia → modulo per la redazione.\n\nBrand dimostrativo con dati fittizi."
+      },
+      "locale": "it",
+      "assetPolicy": "placeholders-only",
+      "radarRef": "bench-protocol-quaderno-sila"
+    },
+    "brand": {
+      "tokens_file": "preview/tokens.json",
+      "colori_totali": 17,
+      "logo_file": "00-inputs/logo/quaderno-sila.svg",
+      "tone_of_voice": "- **Lessico**: concreto e di mestiere: *numero, rubrica, firma, taccuino, sentiero, bosco, bottega, forno, stagione*. I nomi dei luoghi scritti per intero.\n- **Ritmo**: frasi brevi per i titoli e le istruzioni; frasi più distese nei testi di lettura. Una sola idea per titolo.\n- **Persona**: la redazione parla in prima persona plurale («scriviamo», «ti mandiamo»), dà del tu al lettore.\n- **Da non dire**: superlativi turistici («incantevole», «magico», «autentico», «hidden gem»); numeri di lettori, premi, «la rivista più letta»; urgenza finta nella newsletter; «Scopri di più».\n- **CTA**: verbi precisi con oggetto: «Iscriviti alla lettera», «Leggi il numero», «Proponi un articolo».",
+      "fonti": {
+        "brand": "preview/brand.md",
+        "tokens": "preview/tokens.json"
+      }
+    },
+    "licenze": "Font e immagini: verificare asset-licenses.json del progetto prima dell’uso nel negozio; il logo è del cliente.",
+    "istruzioni": "La Store Factory non ha un’API di importazione: incollare sourceInput nella dashboard (nuovo progetto → dati manuali) o usarlo come corpo dell’input del progetto. Nessun prodotto, prezzo o recensione è incluso: arrivano solo dal catalogo del cliente."
+  }
+}

@@ -1,8 +1,8 @@
-import { AtSign, Globe, ImageIcon, Info, Languages, Palette, ShieldCheck, ShoppingBag, Sparkles, Type } from "lucide-react";
+import { AtSign, FileJson, Globe, ImageIcon, Info, Languages, Palette, ShieldCheck, ShoppingBag, Sparkles, Type } from "lucide-react";
 import type { ReactNode } from "react";
 import { INDUSTRIES } from "@/lib/industry/registry";
 import { ARCHETYPES } from "@/lib/creative/archetypes";
-import { createAndGenerate } from "../actions";
+import { createAndGenerate, importKit } from "../actions";
 import { ImageInput } from "@/components/dash/image-input";
 import { PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
@@ -30,6 +30,26 @@ export default function NewStore() {
   return (
     <>
       <PageHeader title="Genera store" description="Dai dati pubblici del brand a un’anteprima e-commerce Shopify-native in pochi secondi. Prezzi, recensioni e disponibilità compaiono solo se forniti o documentati nella fonte." />
+      <form action={importKit} className="card mb-6 grid gap-4" aria-labelledby="kit-title" data-testid="brand-kit-form">
+        <div className="flex items-start gap-3">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent"><FileJson className="size-4" aria-hidden /></span>
+          <div className="min-w-0">
+            <h2 id="kit-title">Parti da un brand kit del Design Engine</h2>
+            <p className="mt-0.5 text-[13px] text-muted">Il file <code>freesolo.brand_kit.v1</code> scritto da <code>fsde export store-factory &lt;slug&gt;</code>. Colori (con il loro ruolo: fondo, inchiostro, azione), font e tono arrivano dal kit e non vengono dedotti di nuovo. Il kit non contiene prodotti, prezzi o recensioni: il catalogo resta illustrativo finché non arriva quello del cliente.</p>
+          </div>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="field">File del brand kit (.json)<input name="kitFile" type="file" accept="application/json,.json" /></label>
+          <label className="field">Logo del brand (SVG, PNG, JPG o WebP; facoltativo)<input name="kitLogo" type="file" accept="image/svg+xml,image/png,image/jpeg,image/webp,.svg" /><span className="hint">Il kit indica solo il percorso del logo, non lo contiene.</span></label>
+          <label className="field md:col-span-2">Oppure incolla il JSON<textarea name="kitJson" rows={3} className="font-mono !text-[13px]" placeholder={'{ "schema": "freesolo.brand_kit.v1", "type": "brand.kit", "data": { … } }'} /></label>
+          <label className="flex items-start gap-2.5 !font-normal"><input type="checkbox" name="kitLogoRights" className="mt-0.5" /> Dichiaro di avere il diritto di usare questo logo nella demo</label>
+          <label className="flex items-start gap-2.5 !font-normal"><input type="checkbox" name="kitReadSite" className="mt-0.5" /> Leggi anche le pagine pubbliche del sito indicato nel kit (catalogo e testi reali, rispettando robots.txt; mai per i brand dimostrativi)</label>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <SubmitButton className="btn btn-primary !h-10" pendingLabel="Importazione in corso…"><FileJson aria-hidden />Importa kit e genera anteprima</SubmitButton>
+          <p className="text-xs text-muted">Lo stesso kit non crea un secondo progetto: se è cambiato, aggiorna quello esistente.</p>
+        </div>
+      </form>
       <form action={createAndGenerate} className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="grid gap-5">
           <Step n={1} icon={<Globe />} title="Fonte del brand" description="Lettura solo delle pagine pubbliche, rispettando robots.txt. Instagram, Facebook, TikTok e Google Business Profile non vengono letti in automatico: carica screenshot o incolla i dati.">

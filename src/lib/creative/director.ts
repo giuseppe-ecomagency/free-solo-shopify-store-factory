@@ -4,18 +4,12 @@
  * Brand DNA and the industry profile. Output is a set of decisions with rationale.
  */
 import type { BrandDNA, DesignTokens, Locale } from "../schema/store";
-import { contrast, ensureContrast, isNeutral, lightness, mix, saturation } from "../brand/color";
+import { contrast, ensureContrast, isNeutral, lightness, luminance, mix, saturation } from "../brand/color";
 import { getIndustry, type IndustryProfile } from "../industry/registry";
 import { FASHION_SUBSECTORS, POSITIONING_COPY } from "../fashion/engine";
-import { ARCHETYPES, FONT_LIBRARY, getArchetype, matchFont, type Archetype } from "./archetypes";
+import { ARCHETYPES, FONT_LIBRARY, getArchetype, nearestWeight, resolveBrandFont, type Archetype, type FontResolution } from "./archetypes";
 import { composeCopy, type SartorialCopy } from "../copy/engine";
 import type { ProductLike } from "../copy/facts";
-
-function hash(s: string) {
-  let h = 0;
-  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h;
-}
 
 export interface CreativeDecision {
   archetype: Archetype;
@@ -66,36 +60,73 @@ export function chooseArchetype(dna: BrandDNA, industry: IndustryProfile, overri
 export function buildTokens(dna: BrandDNA, a: Archetype, industry: IndustryProfile): { tokens: DesignTokens; notes: string[] } {
   const notes: string[] = [];
   const n = { ...a.neutrals };
-  // a strongly light/dark brand neutral can replace archetype background
-  const brandNeutralBg = dna.palette.find((p) => isNeutral(p.value) && lightness(p.value) > 0.9);
-  if (brandNeutralBg && brandNeutralBg.prov.kind === "verified") {
-    n.background = brandNeutralBg.value;
-    n.surface = mix(brandNeutralBg.value, n.text, 0.05);
-    notes.push(`Sfondo dal colore neutro del brand ${brandNeutralBg.value}`);
+  const roles = dna.paletteRoles?.value;
+  const fromKit = dna.brandKit ? `brand kit ${dna.brandKit.slug}` : "ruoli indicati";
+  let primary: string | undefined;
+  let accentSrc: string | undefined;
+  if (roles?.background) {
+    // The brand assigned its own ground and ink: the archetype keeps shape, rhythm and scale, not the colors.
+    const bg = roles.background;
+    const dark = luminance(bg) < 0.18;
+    const ink = roles.text ?? (dark ? "#f4f4f2" : contrast(n.text, bg) >= 7 ? n.text : "#161616");
+    n.background = bg;
+    n.text = ink;
+    n.surface = roles.surface ?? mix(bg, ink, dark ? 0.09 : 0.05);
+    n.mutedText = roles.muted ?? mix(ink, bg, 0.36);
+    n.border = mix(bg, ink, dark ? 0.24 : 0.15);
+    notes.push(`Fondo ${bg}${dark ? " (scuro)" : ""} e inchiostro ${ink} dal ${fromKit}: i neutri dello stile ${a.label} non vengono usati.`);
+    primary = roles.primary;
+    accentSrc = roles.accent;
+    if (primary) notes.push(`Colore d'azione ${primary}${accentSrc ? `, accento ${accentSrc}` : ""} dal ${fromKit}.`);
+    else notes.push("Il brand non ha un colore d'azione distinto dall'inchiostro: pulsanti monocromatici.");
+    if (!primary) primary = ink;
+  } else {
+    // a strongly light/dark brand neutral can replace archetype background
+    const brandNeutralBg = dna.palette.find((p) => isNeutral(p.value) && lightness(p.value) > 0.9);
+    if (brandNeutralBg && brandNeutralBg.prov.kind === "verified") {
+      n.background = brandNeutralBg.value;
+      n.surface = mix(brandNeutralBg.value, n.text, 0.05);
+      notes.push(`Sfondo dal colore neutro del brand ${brandNeutralBg.value}`);
+    }
+    const chromatic = dna.palette.filter((p) => !isNeutral(p.value));
+    primary = roles?.primary ?? chromatic[0]?.value;
+    accentSrc = roles?.accent ?? chromatic.find((p) => p.value !== primary)?.value;
+    if (!primary) {
+      primary = n.text;
+      notes.push("Nessun colore distintivo rilevato: primario monocromatico, coerente con lo stile neutro.");
+    } else if (roles?.primary) notes.push(`Colore primario ${primary} dal ${fromKit}`);
+    else notes.push(`Colore primario dal brand ${primary} (${chromatic[0].prov.kind}, fonte ${chromatic[0].prov.source.slice(0, 60)})`);
   }
-  const chromatic = dna.palette.filter((p) => !isNeutral(p.value));
-  let primary = chromatic[0]?.value;
-  if (!primary) {
-    primary = n.text;
-    notes.push("Nessun colore distintivo rilevato: primario monocromatico, coerente con lo stile neutro.");
-  } else notes.push(`Colore primario dal brand ${primary} (${chromatic[0].prov.kind}, fonte ${chromatic[0].prov.source.slice(0, 60)})`);
   const primaryAdj = ensureContrast(primary, n.background, 3.0);
   if (primaryAdj !== primary) notes.push(`Primario regolato a ${primaryAdj} per contrasto ≥3:1 sullo sfondo`);
   const onPrimary = contrast("#ffffff", primaryAdj) >= 4.5 ? "#ffffff" : contrast("#111111", primaryAdj) >= 4.5 ? "#111111" : contrast("#ffffff", primaryAdj) > contrast("#111111", primaryAdj) ? "#ffffff" : "#111111";
-  const accent = ensureContrast(chromatic[1]?.value ?? mix(primaryAdj, n.text, 0.35), n.background, 3.0);
+  const accent = ensureContrast(accentSrc ?? mix(primaryAdj, n.text, 0.35), n.background, 3.0);
   const text = ensureContrast(n.text, n.background, 7);
   const muted = ensureContrast(n.mutedText, n.background, 4.5);
+  if (roles?.background && text !== n.text) notes.push(`Inchiostro regolato a ${text} per contrasto ≥7:1 sul fondo`);
 
-  const brandFont = dna.fonts.map((f) => matchFont(f.value)).find(Boolean);
-  const heading = brandFont ?? FONT_LIBRARY[a.heading];
-  if (brandFont) notes.push(`Font titoli dal brand: ${brandFont.family}`);
-  const body = FONT_LIBRARY[a.body];
+  // typography: brand families first (explicit roles, then any family the brand uses that the library has)
+  const fr = dna.fontRoles?.value;
+  const headRes = resolveBrandFont(fr?.heading) ?? dna.fonts.map((f) => resolveBrandFont(f.value)).find((r) => r?.match === "exact");
+  const heading = headRes?.font ?? FONT_LIBRARY[a.heading];
+  const bodyRes = fr?.body ? resolveBrandFont(fr.body) : undefined;
+  const body = bodyRes?.font ?? FONT_LIBRARY[a.body];
+  const fontNote = (r: FontResolution, role: string) =>
+    r.match === "exact" ? `Font ${role} dal brand: ${r.font.family}`
+    : r.match === "system" ? `Font ${role} del brand "${r.requested}" è un font di sistema: usata la pila di sistema corrispondente (${r.font.family}), nessun file da scaricare.`
+    : `Font ${role} del brand "${r.requested}" non disponibile nella libreria font di Shopify: usato ${r.font.family}${r.match === "guess" ? " (sostituto provvisorio, da verificare)" : ", il più vicino disponibile"}. Il font originale si può caricare nel tema come font personalizzato.`;
+  if (headRes) notes.push(fontNote(headRes, "titoli"));
+  if (bodyRes) notes.push(fontNote(bodyRes, "testo"));
+  // never ask a family for a weight it does not have: the browser would fake it and the theme would not
+  const weight = nearestWeight(heading.family, a.headingWeight);
+  // a text family set in capitals needs air; a display tracking tuned for another family does not transfer
+  const tracking = headRes && heading.family !== a.heading ? (a.transform === "uppercase" ? Math.max(a.tracking, 0.04) : heading.category === "serif" ? 0 : Math.min(a.tracking, 0)) : a.tracking;
 
   return {
     tokens: {
       colors: { background: n.background, surface: n.surface, text, mutedText: muted, primary: primaryAdj, onPrimary, accent, border: n.border, sale: ensureContrast("#b3261e", n.background, 4.5) },
       typography: {
-        heading: { family: heading.family, shopify: heading.shopify, weight: a.headingWeight, transform: a.transform, tracking: a.tracking },
+        heading: { family: heading.family, shopify: heading.shopify, weight, transform: a.transform, tracking },
         body: { family: body.family, shopify: body.shopify, weight: 400 },
         scale: a.scale,
         baseSize: a.baseSize,

@@ -531,10 +531,10 @@ export function Shell({ ctx, children }: { ctx: Ctx; children: ReactNode }) {
   const announcement = annSection && !annSection.disabled ? annSection : undefined;
   const navStyle = str(annSection?.settings.nav_style) || "classic";
   const drawer: DrawerItem[] = nav.map((n) => ({ title: n.title, href: link(ctx, n.href), children: (n.children ?? []).map((c) => ({ title: c.title, href: link(ctx, c.href) })) }));
+  const fontsHref = googleFontsHref(spec.tokens);
   return (
     <div className="fs-root" lang={spec.locale} data-fx-light={(spec.tokens.fx ?? NO_FX).light} data-fx-depth={(spec.tokens.fx ?? NO_FX).depth}>
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-      <link rel="stylesheet" href={googleFontsHref(spec.tokens)} />
+      {fontsHref ? <><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" /><link rel="stylesheet" href={fontsHref} /></> : null}
       <style dangerouslySetInnerHTML={{ __html: fullCss(spec.tokens) }} />
       <div className="fs-demo-banner" role="note" data-testid="demo-banner"><strong>DEMO</strong> · {spec.disclaimers[0]}</div>
       {announcement ? <SectionView ctx={ctx} s={announcement} /> : null}

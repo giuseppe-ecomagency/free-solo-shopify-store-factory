@@ -1,0 +1,52 @@
+{
+  "id": "670fe741-a77f-4275-bf99-07015539d30e",
+  "type": "brand.kit",
+  "schema": "freesolo.brand_kit.v1",
+  "created_at": "2026-12-25T10:59:24.781Z",
+  "data": {
+    "fonte": "design-engine",
+    "external_ref": "bench-protocol-lucernaria",
+    "slug": "lucernaria",
+    "dimostrativo": true,
+    "sourceInput": {
+      "kind": "manual",
+      "name": "Studio Lucernaria",
+      "manual": {
+        "name": "Studio Lucernaria",
+        "industryHint": "studio di fotografia d'architettura e d'interni (portfolio)",
+        "colors": [
+          "#fbfaf8",
+          "#2b2620",
+          "#696765",
+          "#ffffff",
+          "#767069",
+          "#f5f3f1",
+          "#e7e6e4",
+          "#d5d4d2"
+        ],
+        "fonts": [
+          "Georgia",
+          "Helvetica"
+        ],
+        "city": "Matera",
+        "country": "IT",
+        "notes": "Tone of voice: - Frasi brevi, verbi concreti, lessico della luce e del tempo: *ora, orientamento, esposizione, controluce, ombra portata, sopralluogo*.\n- Seconda persona plurale di cortesia verso il committente («il vostro progetto»), prima plurale per lo studio («fotografiamo»).\n- Niente superlativi, niente «emozioni uniche», niente «scopri di più». Nessun numero, premio, cliente o pubblicazione senza fonte.\n- Esempio di registro: «Fissiamo la ripresa all'ora in cui lo spazio è più leggibile.»\n\nPersonalità: - **Paziente**: la luce naturale non si comanda, si aspetta. Lo studio sceglie l'ora prima di scegliere l'inquadratura.\n- **Preciso, non freddo**: architettura e interni richiedono linee verticali, prospettive corrette, colore fedele; il tono resta umano (sono due persone).\n- **Discreto**: «nessun committente o pubblicazione citati senza permesso» (brief) è un tratto di carattere, non solo una regola.\n- Nome e logo: *lucernaria* richiama il lucernario, l'apertura che porta luce dall'alto. Il simbolo è un\n  muro scuro con una lama di luce obliqua: **il brand è il rapporto tra ombra e luce in uno spazio**.\n\nPubblico: Dal brief: chi commissiona fotografie di architetture, interni e strutture ricettive.\n- Studi di architettura e interior designer che documentano un progetto finito (serve rigore e pazienza).\n- Strutture ricettive (hotel, case vacanza, masserie: tipologie, non clienti nominati) che vogliono immagini con luce vera, non «render».\n- Imprese e committenti di cantiere che chiedono una documentazione.\nBisogno comune (esigenza del Radar): capire in fretta il lavoro **per progetto** e poter chiedere una\ndisponibilità **già con data, luogo e tipo di incarico**.\n\nBrand dimostrativo con dati fittizi."
+      },
+      "locale": "it",
+      "assetPolicy": "placeholders-only",
+      "radarRef": "bench-protocol-lucernaria"
+    },
+    "brand": {
+      "tokens_file": "preview/tokens.json",
+      "colori_totali": 15,
+      "logo_file": "00-inputs/logo/lucernaria.svg",
+      "tone_of_voice": "- Frasi brevi, verbi concreti, lessico della luce e del tempo: *ora, orientamento, esposizione, controluce, ombra portata, sopralluogo*.\n- Seconda persona plurale di cortesia verso il committente («il vostro progetto»), prima plurale per lo studio («fotografiamo»).\n- Niente superlativi, niente «emozioni uniche», niente «scopri di più». Nessun numero, premio, cliente o pubblicazione senza fonte.\n- Esempio di registro: «Fissiamo la ripresa all'ora in cui lo spazio è più leggibile.»",
+      "fonti": {
+        "brand": "preview/brand.md",
+        "tokens": "preview/tokens.json"
+      }
+    },
+    "licenze": "Font e immagini: verificare asset-licenses.json del progetto prima dell’uso nel negozio; il logo è del cliente.",
+    "istruzioni": "La Store Factory non ha un’API di importazione: incollare sourceInput nella dashboard (nuovo progetto → dati manuali) o usarlo come corpo dell’input del progetto. Nessun prodotto, prezzo o recensione è incluso: arrivano solo dal catalogo del cliente."
+  }
+}

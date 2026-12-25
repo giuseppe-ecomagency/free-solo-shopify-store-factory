@@ -19,6 +19,8 @@ import { FONT_LIBRARY } from "@/lib/creative/archetypes";
 import { EDITABLE_FIELDS, editSection } from "@/lib/editor/sections";
 import { contrast } from "@/lib/brand/color";
 import type { SourceInput } from "@/lib/input/types";
+import { BRAND_KIT_MAX_BYTES } from "@/lib/brandkit/import";
+import { importBrandKit, LOGO_MAX_BYTES } from "@/lib/brandkit/ingest";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (v: string) => (v === "" ? undefined : Number(v.replace(",", ".")));
@@ -106,6 +108,29 @@ export async function createAndGenerate(form: FormData) {
   const pid = await createProject(input, { mode });
   await generate(pid, mode, { archetype: str(form, "archetype") || undefined });
   redirect(`/dashboard/projects/${pid}?link=${Date.now()}`);
+}
+
+/* ------------------------------------------------------------ Design Engine brand kit */
+
+/** Imports a `freesolo.brand_kit.v1` file (or pasted JSON) and generates the preview from the brand's own identity. */
+export async function importKit(form: FormData) {
+  await requireOperator();
+  const file = form.get("kitFile");
+  let text = str(form, "kitJson");
+  if (file instanceof File && file.size) {
+    if (file.size > BRAND_KIT_MAX_BYTES) throw new Error("Brand kit troppo grande");
+    text = await file.text();
+  }
+  if (!text) throw new Error("Caricare il file del brand kit (JSON) o incollarne il contenuto");
+  const lf = form.get("kitLogo");
+  let logo;
+  if (lf instanceof File && lf.size) {
+    if (lf.size > LOGO_MAX_BYTES) throw new Error("Logo troppo grande");
+    logo = { name: lf.name, mime: lf.type || (/\.svg$/i.test(lf.name) ? "image/svg+xml" : ""), bytes: Buffer.from(await lf.arrayBuffer()), rightsDeclared: form.get("kitLogoRights") === "on" };
+  }
+  const mode = (str(form, "kitMode") || "express") as Mode;
+  const res = await importBrandKit(text, { logo, readWebsite: form.get("kitReadSite") === "on", mode });
+  redirect(`/dashboard/projects/${res.projectId}?kit=${res.status}`);
 }
 
 /* ------------------------------------------------------------ editor (no full regeneration) */

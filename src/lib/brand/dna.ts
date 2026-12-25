@@ -70,7 +70,8 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
   }
 
   // ---------- text corpus for classification (data only)
-  const corpus = [m.description, m.industryHint, m.notes, signals?.title, signals?.description, signals?.headings.join(" "), signals?.navLabels.join(" "), signals?.bodySample?.slice(0, 3000), (m.products ?? []).map((p) => `${p.title} ${p.category ?? ""}`).join(" "), (signals?.products ?? []).map((p) => `${p.title} ${p.productType ?? ""} ${(p.tags ?? []).join(" ")}`).join(" ")].filter(Boolean).join(" \n ");
+  const kit = input.brandKit;
+  const corpus = [m.description, m.industryHint, m.notes, kit?.guidelines, signals?.title, signals?.description, signals?.headings.join(" "), signals?.navLabels.join(" "), signals?.bodySample?.slice(0, 3000), (m.products ?? []).map((p) => `${p.title} ${p.category ?? ""}`).join(" "), (signals?.products ?? []).map((p) => `${p.title} ${p.productType ?? ""} ${(p.tags ?? []).join(" ")}`).join(" ")].filter(Boolean).join(" \n ");
   const cls = classifyIndustry(corpus, m.industryHint);
   const industry = F(cls.industry.id, P(m.industryHint ? "verified" : "inferred", m.industryHint ? "manual" : `rule:industry-classifier`, m.industryHint ? 0.9 : cls.confidence, cls.evidence.join(", ")));
   const subsector = cls.subsector ? F(cls.subsector.id, P("inferred", "rule:subsector", Math.max(0.3, cls.confidence - 0.15), cls.subsector.label)) : undefined;
@@ -158,6 +159,7 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
   const toneOfVoice = text && text.tone.value.length >= 1 && text.docs >= 2
     ? F([...new Set([...text.tone.value, ...ruleTone])].slice(0, 6), P("inferred", "rule:social-text-tone", Math.min(0.75, 0.4 + text.docs * 0.03), `${text.docs} testi del brand — ${text.tone.reasons.join("; ")}`))
     : F(ruleTone, P("inferred", "rule:tone", 0.4, fs ? `sottosettore ${fs.label}` : "posizionamento"));
+  const kitTone = kit?.personality?.length ? F(kit.personality.slice(0, 6), P("verified", `design-engine:brand-kit:${kit.slug}`, 0.9, "personalità dichiarata nel brand kit")) : undefined;
   const vis: string[] = [];
   const sat = palette.length ? palette.map((p) => saturation(p.value)).reduce((a, b) => a + b, 0) / palette.length : 0;
   vis.push(sat > 0.45 ? "colori saturi" : sat < 0.15 ? "palette neutra" : "palette morbida");
@@ -291,6 +293,11 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
   if (input.kind && ["instagram", "tiktok", "facebook", "gbp"].includes(input.kind) && !input.images?.length && !m.products?.length && !input.socialTexts?.length && !ctx.social?.instagram) {
     warnings.push(`Per ${input.kind} non si leggono pagine automaticamente (termini della piattaforma): caricare screenshot o inserire i prodotti manualmente.`);
   }
+  if (kit) {
+    warnings.push(`Identità dal brand kit del Design Engine (${kit.slug}, impronta ${kit.fingerprint.slice(0, 12)}…): colori, font e tono non sono dedotti ma decisi a monte.`);
+    if (kit.demo) warnings.push("Brand dimostrativo con dati fittizi (dichiarato nel brand kit): non è un'attività reale.");
+    if (!logo && kit.logoFile) warnings.push(`Logo non caricato: il kit lo indica in ${kit.logoFile}. L'anteprima usa il nome del brand in forma tipografica.`);
+  }
   if (signals?.injectionFlagged) warnings.push("Possibile prompt injection nella fonte: il testo è stato trattato solo come dato.");
   if (text?.injectionFlagged && !signals?.injectionFlagged) warnings.push("Possibile prompt injection nei testi social: frasi sospette escluse dai fatti, trattate solo come dati.");
   warnings.push(...(ctx.social?.warnings ?? []));
@@ -306,13 +313,16 @@ export function buildBrandDNA(ctx: DnaContext): BrandDNA {
     logo,
     palette,
     fonts,
+    paletteRoles: m.colorRoles && Object.values(m.colorRoles).some(Boolean) ? F(m.colorRoles, P("verified", kit ? `design-engine:brand-kit:${kit.slug}` : "manual", kit ? 0.9 : 0.8, kit ? "ruoli dedotti dall'ordine e dal contrasto dei token del brand kit" : "ruoli indicati dall'operatore")) : undefined,
+    fontRoles: m.fontRoles && (m.fontRoles.heading || m.fontRoles.body) ? F(m.fontRoles, P("verified", kit ? `design-engine:brand-kit:${kit.slug}` : "manual", 0.9)) : undefined,
+    brandKit: kit ? { externalRef: kit.externalRef, slug: kit.slug, fingerprint: kit.fingerprint, demo: kit.demo, toneOfVoice: kit.toneOfVoice, logoFile: kit.logoFile, licenseNote: kit.licenseNote } : undefined,
     language: lang,
     country: input.country || m.country ? F((input.country || m.country)!.toUpperCase(), P("verified", "manual", 0.9)) : undefined,
     industry,
     subsector,
     positioning,
     priceRange,
-    toneOfVoice,
+    toneOfVoice: kitTone ?? toneOfVoice,
     visualStyle,
     imagery,
     styleSignals,
