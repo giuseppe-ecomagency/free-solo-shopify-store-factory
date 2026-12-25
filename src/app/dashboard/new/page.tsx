@@ -1,10 +1,10 @@
-import { AtSign, Globe, ImageIcon, Info, Languages, Palette, ShieldCheck, ShoppingBag, Sparkles, Type } from "lucide-react";
+import { AtSign, Globe, ImageIcon, Info, Languages, Palette, ShieldCheck, ShoppingBag, Sparkles, TriangleAlert, Type } from "lucide-react";
 import type { ReactNode } from "react";
 import { INDUSTRIES } from "@/lib/industry/registry";
 import { ARCHETYPES } from "@/lib/creative/archetypes";
 import { createAndGenerate } from "../actions";
 import { ImageInput } from "@/components/dash/image-input";
-import { PageHeader } from "@/components/ui";
+import { Alert, PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
 
 export const metadata = { title: "Genera store" };
@@ -26,10 +26,12 @@ function Step({ n, icon, title, description, children }: { n: number; icon: Reac
   );
 }
 
-export default function NewStore() {
+export default async function NewStore({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { error } = await searchParams;
   return (
     <>
       <PageHeader title="Genera store" description="Dai dati pubblici del brand a un’anteprima e-commerce Shopify-native in pochi secondi. Prezzi, recensioni e disponibilità compaiono solo se forniti o documentati nella fonte." />
+      {error ? <Alert tone="danger" icon={<TriangleAlert />} title="Anteprima non generata"><span data-testid="form-error">{error.slice(0, 300)}</span>. Correggi e riprova: le immagini vanno selezionate di nuovo.</Alert> : null}
       <form action={createAndGenerate} className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="grid gap-5">
           <Step n={1} icon={<Globe />} title="Fonte del brand" description="Lettura solo delle pagine pubbliche, rispettando robots.txt. Instagram, Facebook, TikTok e Google Business Profile non vengono letti in automatico: carica screenshot o incolla i dati.">

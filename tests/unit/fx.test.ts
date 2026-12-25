@@ -25,7 +25,7 @@ describe("effects layer (light + depth)", () => {
   it("every generated store carries effects in preview and theme", () => {
     const s = spec();
     expect(s.tokens.fx).toBeDefined();
-    const html = renderToString(createElement(Shell, { ctx: { spec: s, base: "/p/t", token: "t" }, children: null }));
+    const html = renderToString(createElement(Shell, { ctx: { spec: s, base: "/p/t", token: "t" } } as Parameters<typeof Shell>[0], null));
     expect(html).toContain(`data-fx-light="${s.tokens.fx!.light}"`);
     expect(fullCss(s.tokens)).toContain(".fs-fx");
     const files = compileTheme(s) as Record<string, string>;
@@ -45,7 +45,7 @@ describe("effects layer (light + depth)", () => {
   it("older specs without effects still render", () => {
     const s = spec();
     delete s.tokens.fx;
-    const html = renderToString(createElement(Shell, { ctx: { spec: s, base: "/p/t", token: "t" }, children: null }));
+    const html = renderToString(createElement(Shell, { ctx: { spec: s, base: "/p/t", token: "t" } } as Parameters<typeof Shell>[0], null));
     expect(html).toContain('data-fx-light="none"');
   });
 });

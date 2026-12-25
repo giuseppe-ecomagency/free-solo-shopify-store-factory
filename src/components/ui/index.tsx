@@ -140,7 +140,7 @@ export function BarChart({ data, height = 150, label }: { data: { label: string;
         </div>
       </div>
       <div className="mt-2 flex text-[10.5px] text-subtle">
-        {data.map((d, i) => <div key={d.label} className="flex-1 truncate text-center">{i % 2 === 0 || data.length <= 8 ? d.label : ""}</div>)}
+        {data.map((d, i) => <div key={d.label} className="flex min-w-0 flex-1 justify-center whitespace-nowrap">{i % 2 === 0 || data.length <= 8 ? d.label : ""}</div>)}
       </div>
       <figcaption className="sr-only">{label}: {data.map((d) => `${d.label} ${d.value}`).join(", ")}</figcaption>
     </figure>

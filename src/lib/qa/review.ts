@@ -6,6 +6,7 @@
  * (action "qa.visual-review"). A review is bound to one spec version: any newer version invalidates it.
  */
 import { TENANT, audit, id, nowIso, repo } from "../db";
+import type { Row } from "../db/schema";
 import { latestSpec } from "../pipeline";
 import { getSetting, setSetting } from "../queue/engine";
 import { DEFAULT_THRESHOLDS, DIMENSIONS, REVIEW_CHECKS, normalizeThresholds, readiness, type DimensionId, type GateReport, type Readiness, type VisualReview } from "./dimensions";
@@ -80,15 +81,49 @@ export async function readinessFor(projectId: string, thresholds?: Record<Dimens
   return { ...readiness(report, specVersion, review, th), specVersion, report, review };
 }
 
+/** Above this many ids the lists read the whole tenant instead of sending a long IN filter (URL limits on Supabase). */
+const IN_LIMIT = 100;
+export const projectScope = (ids: string[]) => (ids.length <= IN_LIMIT ? { tenant_id: TENANT(), project_id: ids } : { tenant_id: TENANT() });
+
+/** Current human review of many projects: one query on `settings`. */
+export async function visualReviewsFor(projectIds: string[]): Promise<Map<string, VisualReview | null>> {
+  const ids = [...new Set(projectIds)];
+  const out = new Map<string, VisualReview | null>(ids.map((pid) => [pid, null]));
+  if (!ids.length) return out;
+  const rows = await repo().list("settings", { where: ids.length <= IN_LIMIT ? { tenant_id: TENANT(), key: ids.map(KEY) } : { tenant_id: TENANT() } });
+  const prefix = KEY("");
+  for (const row of rows) {
+    const key = String(row.key);
+    if (!key.startsWith(prefix) || !out.has(key.slice(prefix.length))) continue;
+    out.set(key.slice(prefix.length), (row.value as { v?: Stored } | undefined)?.v?.current ?? null);
+  }
+  return out;
+}
+
+/**
+ * Readiness of many projects with a fixed number of queries (latest QA report per project, reviews, thresholds),
+ * whatever the number of projects. Spec versions come from the rows of the `projects` table (0 = never generated).
+ */
+export async function readinessMany(projects: Row[]): Promise<Map<string, ProjectReadiness>> {
+  const out = new Map<string, ProjectReadiness>();
+  if (!projects.length) return out;
+  const ids = projects.map((p) => String(p.id));
+  const [reports, reviews, th] = await Promise.all([repo().latestPer("qa_reports", "project_id", projectScope(ids)), visualReviewsFor(ids), getThresholds()]);
+  const reportOf = new Map(reports.map((q) => [String(q.project_id), q.data as ProjectReadiness["report"]]));
+  for (const p of projects) {
+    const pid = String(p.id);
+    const specVersion = Number(p.spec_version) || null;
+    const report = reportOf.get(pid) ?? null;
+    const review = reviews.get(pid) ?? null;
+    out.set(pid, { ...readiness(report, specVersion, review, th), specVersion, report, review });
+  }
+  return out;
+}
+
 /** Readiness for many projects (dashboard lists); spec versions read from the projects table. */
 export async function readinessMap(projectIds: string[]) {
-  const th = await getThresholds();
   const ids = [...new Set(projectIds)];
-  const projects = ids.length ? await repo().list("projects", { where: { tenant_id: TENANT(), id: ids } }) : [];
-  const versions = new Map(projects.map((p) => [String(p.id), Number(p.spec_version) || undefined]));
-  const out = new Map<string, ProjectReadiness>();
-  await Promise.all(ids.map(async (pid) => out.set(pid, await readinessFor(pid, th, versions.get(pid)))));
-  return out;
+  return readinessMany(ids.length ? await repo().list("projects", { where: { tenant_id: TENANT(), id: ids } }) : []);
 }
 
 export { DIMENSIONS };

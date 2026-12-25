@@ -38,6 +38,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   return (
     <>
       {sp.saved ? <Toast message="Salvato." /> : null}
+      {sp.error ? <Toast tone="error" title="Non salvato" message={sp.error.slice(0, 300)} /> : null}
       {sp.migrated ? <Toast message={`Spostate ${sp.migrated} immagini.`} /> : null}
       {sp.loggedOut ? <Toast message="Tutte le sessioni sono state chiuse." /> : null}
       <PageHeader title="Impostazioni" description="Configurazione dell’operatore. Chiavi e segreti si impostano solo come variabili d’ambiente, mai qui." />

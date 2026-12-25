@@ -37,13 +37,14 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Re
   return (
     <>
       {sp.created ? <Toast message={`Importati ${sp.created} nuovi lead, aggiornati ${sp.updated}.`} /> : null}
+      {sp.error ? <Toast tone="error" title="Operazione non riuscita" message={sp.error.slice(0, 300)} /> : null}
       <PageHeader title="Lead e CRM" description="Pipeline commerciale dei lead dal Client Radar. Il contatto resta sempre manuale: nessun invio automatico."
-        actions={<div className="flex gap-4 text-[13px]"><span><span className="font-semibold tabular-nums">{rows.length}</span> <span className="text-muted">lead</span></span><span><span className="font-semibold tabular-nums">{active}</span> <span className="text-muted">in corso</span></span><span><span className="font-semibold tabular-nums text-success">{won}</span> <span className="text-muted">clienti</span></span></div>} />
+        actions={<div className="flex gap-4 whitespace-nowrap text-[13px]"><span><span className="font-semibold tabular-nums">{rows.length}</span> <span className="text-muted">lead</span></span><span><span className="font-semibold tabular-nums">{active}</span> <span className="text-muted">in corso</span></span><span><span className="font-semibold tabular-nums text-success">{won}</span> <span className="text-muted">clienti</span></span></div>} />
 
       <Card>
-        <form action={importLeadsAction} className="grid items-end gap-3 md:grid-cols-[1fr_auto_auto]">
+        <form action={importLeadsAction} className="grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
           <label className="field">Export CSV del Client Radar (Profili → Esporta) o CSV con colonne nome/sito/settore<input type="file" name="csv" accept=".csv,text/csv" /></label>
-          {process.env.RADAR_DB_PATH ? <label className="flex items-center gap-2 !font-normal"><input type="checkbox" name="fromDb" /> Leggi radar.db (sola lettura)</label> : <span className="text-xs text-muted md:max-w-56">Lettura diretta di radar.db: imposta RADAR_DB_PATH (solo locale)</span>}
+          {process.env.RADAR_DB_PATH ? <label className="flex items-center gap-2 !font-normal"><input type="checkbox" name="fromDb" /> Leggi radar.db (sola lettura)</label> : <span className="text-xs text-muted lg:max-w-56">Lettura diretta di radar.db: imposta RADAR_DB_PATH (solo locale)</span>}
           <SubmitButton className="btn btn-secondary" pendingLabel="Importo…"><Upload aria-hidden />Importa</SubmitButton>
         </form>
         <p className="mt-3 text-xs text-muted">Punteggio euristico configurabile in Impostazioni: non è una probabilità di vendita. I lead in “non contattare” non generano anteprime. I duplicati sono aggiornati, non ricreati.</p>

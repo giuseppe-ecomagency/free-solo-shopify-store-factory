@@ -38,6 +38,19 @@ describe.skipIf(!url)("PostgresRepo (Neon)", () => {
     expect(await r.list("projects", { where: { tenant_id: T, lead_ref: null } })).toHaveLength(3);
   });
 
+  it("latestPer: newest row of every group, filter with array, one row per group", async () => {
+    const row = (id: string, key: string, at: string) => ({ id: `${T}-${id}`, tenant_id: T, at, actor: key, action: "test", target: null, detail: id });
+    for (const [id, key, at] of [["a1", "A", "2026-12-01T10:00:00.000Z"], ["a2", "A", "2026-12-03T10:00:00.000Z"], ["b1", "B", "2026-12-02T10:00:00.000Z"], ["b2", "B", "2026-12-02T10:00:00.000Z"]]) await r.insert("audit_log", row(id, key, at));
+    try {
+      const all = await r.latestPer("audit_log", "actor", { tenant_id: T }, "at");
+      expect(all.map((x: { actor: string }) => x.actor).sort()).toEqual(["A", "B"]);
+      expect(all.find((x: { actor: string }) => x.actor === "A").detail).toBe("a2");
+      expect((await r.latestPer("audit_log", "actor", { tenant_id: T, actor: ["A"] }, "at")).map((x: { detail: string }) => x.detail)).toEqual(["a2"]);
+    } finally {
+      await r.remove("audit_log", { tenant_id: T });
+    }
+  });
+
   it("upsert on composite key", async () => {
     await r.upsert("settings", { tenant_id: T, key: "k", value: { v: 1 } }, ["tenant_id", "key"]);
     await r.upsert("settings", { tenant_id: T, key: "k", value: { v: 2 } }, ["tenant_id", "key"]);
