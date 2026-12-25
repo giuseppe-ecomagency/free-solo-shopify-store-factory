@@ -82,6 +82,21 @@ Ramo `commerce-radar/upgrade-2026-12-24` (PR verso `main`, **non unita, non depl
 | E2E: porta configurabile con `E2E_PORT` (predefinita 3100) | Implementato · Usato per la prova (porta 3111) |
 | Benchmark completo `npm run bench` prima/dopo | **Non eseguito**: macchina satura durante la sessione; resta valida solo la misura del contatore |
 
+## Aggiornamento 25 dicembre 2026 — il percorso nell'elenco progetti
+
+Stesso ramo `commerce-radar/upgrade-2026-12-24` (PR #1 verso `main`, **non unita, non deployata**). Verifiche solo in locale, con progetti inventati.
+
+| Voce | Stato |
+|---|---|
+| **Colonna "Percorso" nell'elenco progetti** (vista Elenco e schede della Griglia): "3/7", barra e nome del prossimo passo come link alla sezione giusta del progetto (stessa destinazione del pulsante nella pagina progetto). Progetto completo: "7/7 · Pronta". Nessun dato: "0/7 · Primo passo: genera l'anteprima" | Implementato · Testato (unit + E2E) · Visto a 1440/768/390 px · Non deployato |
+| **Filtro "Da fare adesso"** con contatore: solo i progetti il cui prossimo passo tocca all'operatore. Esclusi: generazione in corso, attesa della conferma scritta del cliente (passo 7), progetti pronti | Implementato · Testato (unit + E2E) |
+| **Ordinamento per avanzamento** (più indietro prima / più avanti prima) | Implementato · Testato (unit + E2E) |
+| **Nessuna query per riga**: `deliveryPaths()` riusa `deliveryPath()` e carica tutto con 5 query fisse (ultimo QA per progetto, ultimi materiali per progetto, link attivi, revisioni, soglie). `npm run bench:project-list`: 50 progetti da 209 query a 6, 200 progetti da 827 a 6 (tempi in TEST_REPORT.md) | Implementato · Testato su SQLite |
+| Nuovo metodo dei driver `latestPer` (ultima riga di ogni gruppo). SQLite e Postgres usano la stessa istruzione; Supabase legge in ordine e tiene la prima riga di ogni gruppo | SQLite: testato. **Postgres (Neon, usato in produzione): non eseguito**, verificato solo il testo dell'istruzione con client simulato; caso di integrazione pronto (serve `TEST_DATABASE_URL`). **Supabase: non eseguito** |
+| Controllo qualità e Materiali di vendita: `readinessMap` usa lo stesso caricamento (prima 2 query per progetto) | Implementato · Testato (unit: stesso risultato di prima) |
+| Elenco a 768 e 390 px: restano Progetto e Percorso (lo stato va sotto il nome); le altre colonne compaiono da 1024 px in su. Prima la tabella scorreva in orizzontale dentro il riquadro | Implementato · Visto a schermo |
+| Vista lotti ("Produzione in serie") | **Non toccata**: elenca lotti e job, non progetti; il percorso non si applica |
+
 ## Definition of Done
 
 | Requisito | Stato |

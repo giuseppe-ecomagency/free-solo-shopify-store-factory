@@ -124,6 +124,39 @@ Windows 11, Node 24.14 (il progetto indica 22.x), SQLite locale, nessun servizio
 - Online (sola lettura, `curl`): `/` → 307 → `/login` 200; `/dashboard` 307; `/api/worker` e `/api/radar` 401; link inesistente 404; intestazioni di sicurezza presenti. Il ramo **non è deployato**: online gira ancora `main`.
 - Non eseguiti: test di integrazione Postgres, benchmark completo `npm run bench`, importazione lead e impostazioni con dati non validi (solo lettura del codice e typecheck).
 
+## Verifica locale del 25/12/2026 — percorso nell'elenco progetti (stesso ramo)
+
+Windows 11, Node 24.14 (il progetto indica 22.x), SQLite locale, nessun servizio esterno, progetti **inventati** scritti direttamente nel database di prova (`tests/fixtures/delivery-stages.ts`). Macchina molto carica (altre sessioni in parallelo): i tempi assoluti sono indicativi, i conteggi delle query no.
+
+| Comando | Esito |
+|---|---|
+| `npx tsc --noEmit -p .` | 0 errori |
+| `npx eslint` | 0 errori, 0 avvisi |
+| `npx vitest run` | **255 superati**, 6 saltati (Postgres: serve `TEST_DATABASE_URL`). 16 test nuovi: 13 sull'elenco (`delivery-list`), 3 sull'istruzione Postgres con client simulato |
+| `npm run build` | OK |
+| `E2E_PORT=3111 npx playwright test` | **22/22** (1 test nuovo: colonna, link, filtro, ordinamento, nessuno scorrimento orizzontale a 768 e 390 px). Eseguito con `E2E_SERVER_TIMEOUT=240000 E2E_EXPECT_TIMEOUT=20000`: con le attese predefinite, a macchina satura, due esecuzioni si sono fermate all'avvio del server (60 s) e una ha fallito il test della revisione umana per tempo scaduto (5 s) |
+
+Percorso di N progetti, `npm run bench:project-list -- 50,200 15` (SQLite in memoria; ogni progetto con QA ha 3 report da circa 7,5 kB):
+
+| Progetti | Una lettura per riga (come la pagina progetto, ripetuta) | `deliveryPaths()` |
+|---|---|---|
+| 50 | 209 query · 67 ms | **6 query · 12 ms** |
+| 200 | 827 query · 343 ms | **6 query · 27 ms** |
+
+Le 6 query comprendono la lettura dei progetti; stesso risultato nei due modi (verificato dallo script). In una prima esecuzione, con la macchina più carica: 157 → 22 ms e 411 → 46 ms.
+
+Pagina elenco completa (build di produzione su 127.0.0.1:3101, HTML intero, mediana di 7 richieste, **solo dopo**: il "prima" non è stato misurato):
+
+| Progetti | Elenco | Griglia | Elenco con "Da fare adesso" |
+|---|---|---|---|
+| 50 | 112 ms (393 kB) | 86 ms | 90 ms |
+| 200 | 376 ms (1,4 MB) | 363 ms | 300 ms |
+
+- Controllo a vista con Playwright (10 progetti: uno per stadio da 0/7 a 7/7, uno in generazione, più "Atelier Nebbia (prova)" generato davvero): 9 schermate di Griglia, Elenco e "Da fare adesso" a 1440, 768 e 390 px. Nessuno scorrimento orizzontale della pagina né della tabella, 0 errori o avvisi in console.
+- Difetti visti e corretti durante la prova: a 768 px la colonna Stato usciva dal riquadro e i nomi andavano a capo parola per parola; la freccia del link finiva da sola su una riga; nelle schede strette il prossimo passo era troncato.
+- Visto e non corretto: nella Griglia la miniatura reale di "Atelier Nebbia" resta grigia nello screenshot a pagina intera (immagine caricata in ritardo; nell'Elenco si vede). Con 200 progetti la pagina pesa 1,4 MB: serve la paginazione.
+- **Non eseguiti**: driver Postgres/Neon e Supabase (nessuna credenziale in questa sessione); `latestPer` su Postgres è verificato solo come testo dell'istruzione. Theme Check e `npm run bench` completo non rieseguiti (codice non toccato).
+
 ## Non testato
 - Attività reali (nessun materiale autorizzato fornito), fornitori AI reali, upload e confronto su Shopify, caricamento di immagini dell'operatore su Storage dalla dashboard online, login con la password vera. Vedi STATO.md.
 
