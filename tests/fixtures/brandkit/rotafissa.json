@@ -1,8 +1,8 @@
 {
-  "id": "12a0d36a-cb6a-4a07-baa1-7de4ac8f25a1",
+  "id": "a53d478b-62b4-483b-a645-c76e18fd7862",
   "type": "brand.kit",
   "schema": "freesolo.brand_kit.v1",
-  "created_at": "2026-12-25T10:59:24.921Z",
+  "created_at": "2026-12-25T17:37:44.698Z",
   "data": {
     "fonte": "design-engine",
     "external_ref": "bench-protocol-rotafissa",
@@ -42,10 +42,54 @@
       "tone_of_voice": "- Seconda persona singolare («porta la bici», «scegli lo slot»): è un'officina di quartiere.\n- Frasi corte, verbi di bottega: *smontare, centrare, registrare, ingrassare, ritirare*.\n- Nessun superlativo, nessun «passione», nessun «a 360 gradi». Nessun numero, prezzo, orario, recensione\n  o anno di fondazione senza fonte: segnaposto visibili.\n- Esempio di registro: «Lasci la bici al mattino, la riprendi la sera. Se serve un pezzo, ti chiamiamo prima.»\n  (il «ti chiamiamo prima» è una regola di servizio proposta, da confermare col titolare).",
       "fonti": {
         "brand": "preview/brand.md",
-        "tokens": "preview/tokens.json"
+        "tokens": "preview/tokens.json",
+        "color_roles": {
+          "ground": "color.ground",
+          "ink": "color.text",
+          "muted": "color.text-muted",
+          "action": "color.accent-surface",
+          "accent": "color.brand.secondary"
+        }
       }
     },
+    "fonts": [
+      {
+        "family": "Anybody",
+        "role": "display",
+        "roles": [
+          "display",
+          "body"
+        ],
+        "weights": [
+          100,
+          900
+        ],
+        "variable": true,
+        "styles": [
+          "normal"
+        ],
+        "license": "SIL Open Font License 1.1 (The Anybody Project Authors, https://github.com/Etcetera-Type-Co/Anybody); testo in preview/site/assets/fonts/OFL-Anybody.txt",
+        "commercial_use": true,
+        "source": "npm @fontsource-variable/anybody 5.3.1",
+        "source_url": "https://github.com/Etcetera-Type-Co/Anybody",
+        "self_hosted": true,
+        "files": [
+          "preview/site/assets/fonts/anybody-latin-standard-normal.woff2"
+        ]
+      }
+    ],
+    "color_roles": {
+      "ground": "#f8faff",
+      "ink": "#15171d",
+      "muted": "#616670",
+      "action": "#1f3c96",
+      "accent": "#d8352c"
+    },
+    "warnings": [
+      "logo non incluso: diritti non registrati in 04-art-direction/asset-licenses.json (serve una voce per 00-inputs/logo/rotafissa.svg con \"license\" e \"commercialUse\": true)"
+    ],
     "licenze": "Font e immagini: verificare asset-licenses.json del progetto prima dell’uso nel negozio; il logo è del cliente.",
-    "istruzioni": "La Store Factory non ha un’API di importazione: incollare sourceInput nella dashboard (nuovo progetto → dati manuali) o usarlo come corpo dell’input del progetto. Nessun prodotto, prezzo o recensione è incluso: arrivano solo dal catalogo del cliente."
+    "istruzioni": "Importare il file nella Store Factory (dashboard → Nuovo → brand kit del Design Engine, oppure POST /api/brand-kit con la busta come corpo); in alternativa incollare sourceInput come dati manuali. Nessun prodotto, prezzo o recensione è incluso: arrivano solo dal catalogo del cliente.",
+    "fingerprint": "f6b518d3d5abc9e3d250a2bd92c46a913149e88c9477634571665678c2e8e40a"
   }
 }

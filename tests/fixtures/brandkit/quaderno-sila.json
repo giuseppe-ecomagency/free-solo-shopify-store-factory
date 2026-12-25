@@ -1,8 +1,8 @@
 {
-  "id": "2bf239ee-ad0b-4f36-aaf2-a960cd20a0fc",
+  "id": "c44a3205-5247-4608-ba3a-c0f8e979e2ec",
   "type": "brand.kit",
   "schema": "freesolo.brand_kit.v1",
-  "created_at": "2026-12-25T10:59:24.859Z",
+  "created_at": "2026-12-25T17:37:44.575Z",
   "data": {
     "fonte": "design-engine",
     "external_ref": "bench-protocol-quaderno-sila",
@@ -42,10 +42,54 @@
       "tone_of_voice": "- **Lessico**: concreto e di mestiere: *numero, rubrica, firma, taccuino, sentiero, bosco, bottega, forno, stagione*. I nomi dei luoghi scritti per intero.\n- **Ritmo**: frasi brevi per i titoli e le istruzioni; frasi più distese nei testi di lettura. Una sola idea per titolo.\n- **Persona**: la redazione parla in prima persona plurale («scriviamo», «ti mandiamo»), dà del tu al lettore.\n- **Da non dire**: superlativi turistici («incantevole», «magico», «autentico», «hidden gem»); numeri di lettori, premi, «la rivista più letta»; urgenza finta nella newsletter; «Scopri di più».\n- **CTA**: verbi precisi con oggetto: «Iscriviti alla lettera», «Leggi il numero», «Proponi un articolo».",
       "fonti": {
         "brand": "preview/brand.md",
-        "tokens": "preview/tokens.json"
+        "tokens": "preview/tokens.json",
+        "color_roles": {
+          "ground": "color.ground",
+          "ink": "color.text",
+          "muted": "color.text-muted",
+          "action": "color.accent-surface"
+        }
       }
     },
+    "fonts": [
+      {
+        "family": "Piazzolla",
+        "role": "display",
+        "roles": [
+          "display",
+          "body"
+        ],
+        "weights": [
+          100,
+          900
+        ],
+        "variable": true,
+        "styles": [
+          "italic",
+          "normal"
+        ],
+        "license": "OFL-1.1",
+        "commercial_use": true,
+        "source": "npm @fontsource-variable/piazzolla@5.3.1",
+        "source_url": "https://www.npmjs.com/package/@fontsource-variable/piazzolla",
+        "self_hosted": true,
+        "files": [
+          "preview/site/assets/fonts/piazzolla-latin-opsz-italic.woff2",
+          "preview/site/assets/fonts/piazzolla-latin-opsz-normal.woff2"
+        ]
+      }
+    ],
+    "color_roles": {
+      "ground": "#f6fbfa",
+      "ink": "#1c3b33",
+      "muted": "#616765",
+      "action": "#c4532f"
+    },
+    "warnings": [
+      "logo non incluso: diritti non registrati in 04-art-direction/asset-licenses.json (serve una voce per 00-inputs/logo/quaderno-sila.svg con \"license\" e \"commercialUse\": true)"
+    ],
     "licenze": "Font e immagini: verificare asset-licenses.json del progetto prima dell’uso nel negozio; il logo è del cliente.",
-    "istruzioni": "La Store Factory non ha un’API di importazione: incollare sourceInput nella dashboard (nuovo progetto → dati manuali) o usarlo come corpo dell’input del progetto. Nessun prodotto, prezzo o recensione è incluso: arrivano solo dal catalogo del cliente."
+    "istruzioni": "Importare il file nella Store Factory (dashboard → Nuovo → brand kit del Design Engine, oppure POST /api/brand-kit con la busta come corpo); in alternativa incollare sourceInput come dati manuali. Nessun prodotto, prezzo o recensione è incluso: arrivano solo dal catalogo del cliente.",
+    "fingerprint": "13994600cd07c6beac455645ab57975ac92efe9158a9e1f88e97da75d5dff70b"
   }
 }

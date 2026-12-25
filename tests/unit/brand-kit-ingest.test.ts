@@ -1,14 +1,20 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { repo, useMemoryRepo } from "@/lib/db";
 import { BrandKitError, importBrandKit, logoToUpload } from "@/lib/brandkit/ingest";
+import { brandKitFingerprint } from "@/lib/brandkit/import";
 import { latestDna, latestSpec, resolvePreview } from "@/lib/pipeline";
 import { POST } from "@/app/api/brand-kit/route";
 import type { SourceInput } from "@/lib/input/types";
 
 // Real envelopes of the Design Engine benchmarks (fictional brands, declared in the kit).
 const kit = (name: string) => JSON.parse(fs.readFileSync(path.join(__dirname, "../fixtures/brandkit", `${name}.json`), "utf8"));
+const reseal = <T extends { data: Record<string, unknown> }>(k: T): T => {
+  k.data.fingerprint = brandKitFingerprint(k.data);
+  return k;
+};
 const LOGO_SVG = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><rect width="120" height="40" fill="#1f3c96"/><circle cx="20" cy="20" r="9" fill="#d8352c"/></svg>`);
 
 beforeEach(() => {
@@ -43,7 +49,8 @@ describe("brand kit import (project + preview)", () => {
     expect(await repo().count("store_specs", {})).toBe(1);
     const changed = kit("rotafissa");
     changed.data.sourceInput.manual.colors[3] = "#226633";
-    const upd = await importBrandKit(changed);
+    changed.data.color_roles.action = "#226633"; // a re-export changes the role along with the palette
+    const upd = await importBrandKit(reseal(changed));
     expect(upd).toMatchObject({ projectId: first.projectId, status: "updated", generated: true });
     expect(await repo().count("projects", {})).toBe(1);
     const spec = await latestSpec(first.projectId);
@@ -74,12 +81,13 @@ describe("brand kit import (project + preview)", () => {
   it("never reads the website of a demo brand, and reads it for a real one only when asked", async () => {
     const demo = kit("rotafissa");
     demo.data.sourceInput.url = "https://rotafissa.example.test/";
-    const r1 = await importBrandKit(demo, { readWebsite: true, generate: false });
+    const r1 = await importBrandKit(reseal(demo), { readWebsite: true, generate: false });
     expect(((await repo().get("projects", { id: r1.projectId }))?.data as { input: SourceInput }).input.kind).toBe("manual");
     expect(r1.warnings.join("\n")).toMatch(/non viene letto/);
     const real = kit("lucernaria");
     real.data.dimostrativo = false;
     real.data.sourceInput.url = "https://lucernaria.example.test/";
+    reseal(real);
     const r2 = await importBrandKit(real, { generate: false });
     expect(((await repo().get("projects", { id: r2.projectId }))?.data as { input: SourceInput }).input.kind).toBe("manual");
     const r3 = await importBrandKit(real, { readWebsite: true, generate: false });
@@ -117,5 +125,39 @@ describe("POST /api/brand-kit", () => {
     expect((await POST(req(JSON.stringify(kit("rotafissa")), "", { origin: "https://evil.example.test" }))).status).toBe(403);
     expect((await POST(req("x".repeat(210_000)))).status).toBe(413);
     expect(await repo().count("projects", {})).toBe(0);
+  });
+});
+
+describe("brand kit import: the logo the kit contains", () => {
+  const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><rect width="120" height="40" fill="#1f3c96"/><circle cx="20" cy="20" r="9" fill="#d8352c"/></svg>`;
+  const kitWithLogo = () => {
+    const k = kit("rotafissa");
+    k.data.logo = { source_path: "00-inputs/logo/rotafissa.svg", mime: "image/svg+xml", sha256: createHash("sha256").update(SVG).digest("hex"), bytes: SVG.length, svg: SVG, license: "proprietà del cliente, uso concesso" };
+    return reseal(k);
+  };
+
+  it("is not imported without the operator's rights declaration", async () => {
+    const res = await importBrandKit(kitWithLogo());
+    expect((await latestSpec(res.projectId))?.brand.logo).toBeUndefined();
+    expect(res.warnings.join("\n")).toMatch(/contiene il logo .* non è stato importato: manca la dichiarazione dei diritti/);
+  });
+
+  it("is imported with the declaration; the same kit again changes nothing; an uploaded file wins", async () => {
+    const res = await importBrandKit(kitWithLogo(), { logoRightsDeclared: true });
+    const spec = await latestSpec(res.projectId);
+    expect(spec?.brand.logo).toMatchObject({ license: "operator-uploaded", role: "logo" });
+    expect(res.warnings.join("\n")).not.toMatch(/Il kit (indica|contiene) il logo/);
+    const again = await importBrandKit(kitWithLogo(), { logoRightsDeclared: true });
+    expect(again.status).toBe("unchanged");
+    const uploaded = await importBrandKit(kitWithLogo(), { logoRightsDeclared: true, logo: { name: "altro.svg", mime: "image/svg+xml", bytes: LOGO_SVG, rightsDeclared: false } });
+    expect(uploaded.status).toBe("updated");
+    expect((await latestSpec(res.projectId))?.brand.logo?.license).toBe("brand-owned-pending");
+  });
+
+  it("POST /api/brand-kit?logoRights=1 declares the rights for the kit's logo", async () => {
+    const r = await POST(new Request("http://factory.test/api/brand-kit?logoRights=1&generate=1", { method: "POST", headers: { "content-type": "application/json", host: "factory.test" }, body: JSON.stringify(kitWithLogo()) }));
+    expect(r.status).toBe(201);
+    const j = await r.json();
+    expect((await latestSpec(j.projectId))?.brand.logo?.license).toBe("operator-uploaded");
   });
 });

@@ -129,7 +129,7 @@ export async function importKit(form: FormData) {
     logo = { name: lf.name, mime: lf.type || (/\.svg$/i.test(lf.name) ? "image/svg+xml" : ""), bytes: Buffer.from(await lf.arrayBuffer()), rightsDeclared: form.get("kitLogoRights") === "on" };
   }
   const mode = (str(form, "kitMode") || "express") as Mode;
-  const res = await importBrandKit(text, { logo, readWebsite: form.get("kitReadSite") === "on", mode });
+  const res = await importBrandKit(text, { logo, logoRightsDeclared: form.get("kitLogoRights") === "on", readWebsite: form.get("kitReadSite") === "on", mode });
   redirect(`/dashboard/projects/${res.projectId}?kit=${res.status}`);
 }
 

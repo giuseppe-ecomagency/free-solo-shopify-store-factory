@@ -40,9 +40,9 @@ export default function NewStore() {
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="field">File del brand kit (.json)<input name="kitFile" type="file" accept="application/json,.json" /></label>
-          <label className="field">Logo del brand (SVG, PNG, JPG o WebP; facoltativo)<input name="kitLogo" type="file" accept="image/svg+xml,image/png,image/jpeg,image/webp,.svg" /><span className="hint">Il kit indica solo il percorso del logo, non lo contiene.</span></label>
+          <label className="field">Logo del brand (SVG, PNG, JPG o WebP; facoltativo)<input name="kitLogo" type="file" accept="image/svg+xml,image/png,image/jpeg,image/webp,.svg" /><span className="hint">Se il kit contiene già il logo (diritti registrati nel Design Engine) non serve caricarlo: si usa solo con la dichiarazione dei diritti qui sotto. Un file caricato qui ha la precedenza.</span></label>
           <label className="field md:col-span-2">Oppure incolla il JSON<textarea name="kitJson" rows={3} className="font-mono !text-[13px]" placeholder={'{ "schema": "freesolo.brand_kit.v1", "type": "brand.kit", "data": { … } }'} /></label>
-          <label className="flex items-start gap-2.5 !font-normal"><input type="checkbox" name="kitLogoRights" className="mt-0.5" /> Dichiaro di avere il diritto di usare questo logo nella demo</label>
+          <label className="flex items-start gap-2.5 !font-normal"><input type="checkbox" name="kitLogoRights" className="mt-0.5" /> Dichiaro di avere il diritto di usare questo logo (caricato o contenuto nel kit) nella demo</label>
           <label className="flex items-start gap-2.5 !font-normal"><input type="checkbox" name="kitReadSite" className="mt-0.5" /> Leggi anche le pagine pubbliche del sito indicato nel kit (catalogo e testi reali, rispettando robots.txt; mai per i brand dimostrativi)</label>
         </div>
         <div className="flex flex-wrap items-center gap-3">

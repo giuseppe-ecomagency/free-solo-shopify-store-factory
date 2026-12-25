@@ -1,8 +1,8 @@
 {
-  "id": "995a80b0-7ee6-47df-81fb-adca0124a5ad",
+  "id": "bcd3d82f-ac00-4e66-b0d3-f8b2e649fa86",
   "type": "brand.kit",
   "schema": "freesolo.brand_kit.v1",
-  "created_at": "2026-12-25T10:59:25.040Z",
+  "created_at": "2026-12-25T17:37:44.462Z",
   "data": {
     "fonte": "design-engine",
     "external_ref": "bench-protocol-officine-brezzi",
@@ -43,10 +43,76 @@
       "tone_of_voice": "- Frasi corte, dichiarative, all’indicativo. Seconda persona plurale verso aziende («il vostro disegno»).\n- Lessico di reparto: *billetta, matrice, pressa, sezione, campionatura, ossidazione anodica, verniciatura a polvere, taglio a misura, lavorazioni CNC* — sempre spiegato la prima volta.\n- Numeri **solo con fonte**: senza dati del cliente, il numero è un segnaposto con la domanda («Quale diametro di billetta?»).\n- Da non dire: «eccellenza», «leader», «soluzioni innovative», «a 360 gradi», «qualità senza compromessi», «made in Italy» come slogan, qualunque certificazione o cliente non documentati.",
       "fonti": {
         "brand": "preview/brand.md",
-        "tokens": "preview/tokens.json"
+        "tokens": "preview/tokens.json",
+        "color_roles": {
+          "ground": "color.ground",
+          "ink": "color.text",
+          "muted": "color.text-muted",
+          "action": "color.accent-surface"
+        }
       }
     },
+    "fonts": [
+      {
+        "family": "Archivo",
+        "role": "display",
+        "roles": [
+          "display",
+          "body"
+        ],
+        "weights": [
+          100,
+          900
+        ],
+        "variable": true,
+        "styles": [
+          "normal"
+        ],
+        "license": "OFL-1.1 (The Archivo Project Authors, Omnibus-Type)",
+        "commercial_use": true,
+        "source": "fontsource",
+        "source_url": null,
+        "self_hosted": true,
+        "files": [
+          "preview/site/assets/fonts/archivo-latin-wdth-normal.woff2"
+        ]
+      },
+      {
+        "family": "Plex Mono",
+        "role": "mono",
+        "roles": [
+          "mono"
+        ],
+        "weights": [
+          400,
+          500
+        ],
+        "variable": false,
+        "styles": [
+          "normal"
+        ],
+        "license": "OFL-1.1 (IBM Corp.)",
+        "commercial_use": true,
+        "source": "fontsource",
+        "source_url": null,
+        "self_hosted": true,
+        "files": [
+          "preview/site/assets/fonts/ibm-plex-mono-latin-400-normal.woff2",
+          "preview/site/assets/fonts/ibm-plex-mono-latin-500-normal.woff2"
+        ]
+      }
+    ],
+    "color_roles": {
+      "ground": "#f8fafc",
+      "ink": "#2b3134",
+      "muted": "#636667",
+      "action": "#2b3134"
+    },
+    "warnings": [
+      "logo non incluso: diritti non registrati in 04-art-direction/asset-licenses.json (serve una voce per 00-inputs/logo/officine-brezzi.svg con \"license\" e \"commercialUse\": true)"
+    ],
     "licenze": "Font e immagini: verificare asset-licenses.json del progetto prima dell’uso nel negozio; il logo è del cliente.",
-    "istruzioni": "La Store Factory non ha un’API di importazione: incollare sourceInput nella dashboard (nuovo progetto → dati manuali) o usarlo come corpo dell’input del progetto. Nessun prodotto, prezzo o recensione è incluso: arrivano solo dal catalogo del cliente."
+    "istruzioni": "Importare il file nella Store Factory (dashboard → Nuovo → brand kit del Design Engine, oppure POST /api/brand-kit con la busta come corpo); in alternativa incollare sourceInput come dati manuali. Nessun prodotto, prezzo o recensione è incluso: arrivano solo dal catalogo del cliente.",
+    "fingerprint": "d81515bda1036735da5a2b2503631e52fc4aca99e61bf30e2639e01a2f768724"
   }
 }

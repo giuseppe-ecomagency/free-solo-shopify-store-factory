@@ -55,19 +55,32 @@ export async function logoToUpload(logo: BrandKitLogo): Promise<UploadedImage> {
 
 export const brandKitLeadRef = (externalRef: string) => `brandkit:${externalRef}`.slice(0, 200);
 
-export async function importBrandKit(raw: unknown, opts: { mode?: Mode; logo?: BrandKitLogo; readWebsite?: boolean; generate?: boolean } = {}): Promise<BrandKitImportResult> {
+/**
+ * opts.logo: a logo file uploaded by the operator (wins over the kit's own logo).
+ * opts.logoRightsDeclared: the operator declares the right to use the logo the kit contains; without it the
+ * kit's logo is not imported (the kit records rights upstream, the declaration stays a human act here).
+ */
+export async function importBrandKit(raw: unknown, opts: { mode?: Mode; logo?: BrandKitLogo; logoRightsDeclared?: boolean; readWebsite?: boolean; generate?: boolean } = {}): Promise<BrandKitImportResult> {
   const parsed = parseBrandKit(raw);
   if (!parsed.ok) throw new BrandKitError(parsed.errors, parsed.warnings);
   const { kit, summary } = parsed;
   const warnings = [...parsed.warnings];
+  let logoSource = opts.logo;
+  if (!logoSource && parsed.logo) {
+    const i = warnings.findIndex((w) => w.startsWith("Il kit contiene il logo"));
+    if (opts.logoRightsDeclared) {
+      logoSource = { name: parsed.logo.name, mime: parsed.logo.mime, bytes: parsed.logo.bytes, rightsDeclared: true };
+      if (i >= 0) warnings.splice(i, 1);
+    } else if (i >= 0) warnings[i] = `Il kit contiene il logo (${parsed.logo.sourcePath}) ma non è stato importato: manca la dichiarazione dei diritti dell'operatore. L'anteprima usa il nome del brand in forma tipografica.`;
+  }
   const input: SourceInput = { ...parsed.input };
   // Public pages of the brand's own site (catalogue, texts) on top of the kit: only for real businesses.
   if (opts.readWebsite && input.url && !kit.demo) input.kind = "website";
   else if (opts.readWebsite && input.url && kit.demo) warnings.push("Brand dimostrativo: il sito indicato nel kit non viene letto.");
-  const logo = opts.logo ? await logoToUpload(opts.logo) : undefined;
+  const logo = logoSource ? await logoToUpload(logoSource) : undefined;
   if (logo) {
     input.images = [logo];
-    const i = warnings.findIndex((w) => w.startsWith("Il kit indica il logo") || w.startsWith("Il kit non indica un logo"));
+    const i = warnings.findIndex((w) => w.startsWith("Il kit indica il logo") || w.startsWith("Il kit non indica un logo") || w.startsWith("Il kit contiene il logo"));
     if (i >= 0) warnings.splice(i, 1);
     if (!logo.rightsDeclared) warnings.push("Logo caricato senza dichiarazione dei diritti: resta marcato \"da autorizzare\" e blocca l'invio al cliente.");
   }
@@ -80,7 +93,9 @@ export async function importBrandKit(raw: unknown, opts: { mode?: Mode; logo?: B
   if (existing) {
     projectId = existing.id as string;
     const stored = (existing.data as { input?: SourceInput }).input;
-    const same = stored?.brandKit?.fingerprint === kit.fingerprint && !logo && (stored?.kind ?? "manual") === input.kind;
+    // a kit logo already stored with the same kit content is not a change; an uploaded file always is
+    const kitLogoStored = !opts.logo && !!logo && !!stored?.images?.some((i) => i.kind === "logo") && stored?.brandKit?.logoSha256 === kit.logoSha256;
+    const same = stored?.brandKit?.fingerprint === kit.fingerprint && (!logo || kitLogoStored) && (stored?.kind ?? "manual") === input.kind;
     if (same) status = "unchanged";
     else {
       let images = stored?.images ?? [];

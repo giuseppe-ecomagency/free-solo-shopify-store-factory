@@ -9,6 +9,8 @@ import { BrandKitError, importBrandKit } from "@/lib/brandkit/ingest";
  *   POST /api/brand-kit?dry=1      validates and returns the summary without creating anything
  *   POST /api/brand-kit?generate=0 creates/updates the project without generating the preview
  *   POST /api/brand-kit?site=1     also reads the public pages of the brand's site named in the kit
+ *   POST /api/brand-kit?logoRights=1  the operator declares the right to use the logo the kit contains
+ *                                  (without it the kit's logo is not imported)
  */
 export async function POST(req: Request) {
   // session cookies are SameSite=Lax; this is a second line against cross-site posts
@@ -24,7 +26,7 @@ export async function POST(req: Request) {
     return r.ok ? NextResponse.json({ ok: true, summary: r.summary, warnings: r.warnings }) : NextResponse.json({ ok: false, errors: r.errors, warnings: r.warnings }, { status: 422 });
   }
   try {
-    const res = await importBrandKit(text, { generate: q.get("generate") !== "0", readWebsite: q.get("site") === "1", mode: q.get("mode") === "advanced" ? "advanced" : "express" });
+    const res = await importBrandKit(text, { generate: q.get("generate") !== "0", readWebsite: q.get("site") === "1", logoRightsDeclared: q.get("logoRights") === "1", mode: q.get("mode") === "advanced" ? "advanced" : "express" });
     return NextResponse.json({ ok: true, ...res }, { status: res.status === "created" ? 201 : 200 });
   } catch (e) {
     if (e instanceof BrandKitError) return NextResponse.json({ ok: false, errors: e.errors, warnings: e.warnings }, { status: 422 });
