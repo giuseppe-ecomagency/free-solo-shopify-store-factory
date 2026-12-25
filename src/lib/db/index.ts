@@ -31,6 +31,8 @@ export interface Repo {
   list(table: string, opts?: ListOpts): Promise<Row[]>;
   /** Rows matching `where`; `since` adds `column >= from` (ISO timestamps compare as text). */
   count(table: string, where?: Row, since?: Since): Promise<number>;
+  /** One row per value of `group`: the one with the highest `by` (lists: latest report of every project in one query). */
+  latestPer(table: string, group: string, where?: Row, by?: string): Promise<Row[]>;
   remove(table: string, where: Row): Promise<number>;
   /** Atomically claim up to n ready jobs (status queued, run_after<=now) and lock them. */
   claimJobs(n: number, lockSeconds: number, tenant: string, types?: string[]): Promise<Row[]>;
@@ -55,6 +57,16 @@ function decode(table: string, row: Row | undefined): Row | undefined {
   const out: Row = { ...row };
   for (const k of JSON_COLS[table] ?? []) if (typeof out[k] === "string") out[k] = JSON.parse(out[k] as string);
   return out;
+}
+/** Keep the first row of every group (rows already ordered, or ties of the same maximum). */
+function firstPer(rows: Row[], group: string): Row[] {
+  const seen = new Set<unknown>();
+  return rows.filter((r) => !seen.has(r[group]) && !!seen.add(r[group]));
+}
+/** Same statement for SQLite and Postgres: the inner query reads only the two key columns, the join fetches the winners. */
+function latestPerSql(table: string, group: string, by: string, whereSql: string) {
+  const [t, g, b] = [ident(table), ident(group), ident(by)];
+  return `SELECT t.* FROM ${t} t JOIN (SELECT ${g} AS g_, max(${b}) AS m_ FROM ${t}${whereSql} GROUP BY ${g}) x ON t.${g} = x.g_ AND t.${b} = x.m_${whereSql}`;
 }
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 function ident(s: string) {
@@ -139,6 +151,11 @@ class SqliteRepo implements Repo {
     const w = this.whereSql(where);
     const more = since ? `${w.sql ? " AND" : " WHERE"} ${ident(since.column)} >= ?` : "";
     return Number(this.db.prepare(`SELECT count(*) n FROM ${ident(table)}${w.sql}${more}`).get(...w.vals, ...(since ? [since.from] : [])).n);
+  }
+  async latestPer(table: string, group: string, where?: Row, by = "created_at") {
+    const w = this.whereSql(where);
+    // positional placeholders: the filter appears twice (inner and outer query)
+    return firstPer(this.db.prepare(latestPerSql(table, group, by, w.sql)).all(...w.vals, ...w.vals), group).map((r: Row) => decode(table, r)!);
   }
   async remove(table: string, where: Row) {
     const w = this.whereSql(where);
@@ -230,6 +247,10 @@ class SupabaseRepo implements Repo {
     const res = await q;
     if (res.error) throw new Error(res.error.message);
     return res.count ?? 0;
+  }
+  async latestPer(table: string, group: string, where?: Row, by = "created_at") {
+    // PostgREST has no GROUP BY: newest first, first row of every group kept here (bounded by the API row cap)
+    return firstPer(await this.list(table, { where, order: `${ident(by)} desc` }), ident(group));
   }
   async remove(table: string, where: Row) {
     if (!Object.keys(where).length) throw new Error("remove senza filtro non ammesso");
@@ -334,6 +355,11 @@ class PostgresRepo implements Repo {
     const w = this.whereSql(where);
     const more = since ? `${w.sql ? " AND" : " WHERE"} ${ident(since.column)} >= $${w.vals.length + 1}` : "";
     return Number((await this.q(`SELECT count(*) AS n FROM ${ident(table)}${w.sql}${more}`, since ? [...w.vals, since.from] : w.vals))[0]?.n ?? 0);
+  }
+  async latestPer(table: string, group: string, where?: Row, by = "created_at") {
+    const w = this.whereSql(where);
+    // numbered placeholders: the filter appears twice but its values are passed once
+    return firstPer(await this.q(latestPerSql(table, group, by, w.sql), w.vals), group).map((r) => this.norm(table, r)!);
   }
   async remove(table: string, where: Row) {
     const w = this.whereSql(where);
