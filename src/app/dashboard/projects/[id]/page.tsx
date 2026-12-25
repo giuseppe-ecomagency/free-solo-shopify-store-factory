@@ -13,7 +13,7 @@ import type { Fact } from "@/lib/schema/store";
 import type { QaReport } from "@/lib/qa/engine";
 import type { SalesAssets } from "@/lib/sales/engine";
 import { getReviewState, readinessFor } from "@/lib/qa/review";
-import { deliveryPath } from "@/lib/qa/path";
+import { deliveryPath, pathInput } from "@/lib/qa/path";
 import { DeliveryPathPanel, DimensionCards, DimensionIssues, IndicatorNote, ReadinessPanel, ReviewPanel } from "../../qa/qa-ui";
 import { fmtDate, s } from "@/lib/dash";
 import { installLinkAction, previewAction, productionApprovalAction, qaAction, regenerateProject, salesAction, saveEdits } from "../../actions";
@@ -76,7 +76,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const ann = spec?.pages.flatMap((p) => p.sections).find((x) => x.type === "announcement-bar");
   const previewPath = preview ? `/p/${preview.token}` : "";
   const industryLabel = dna ? getIndustry(dna.industry.value).label : s(project.industry);
-  const path = deliveryPath({ specVersion: spec?.version ?? null, hasLink: !!preview, readiness: ready, sales: sales ? { status: sales.status, specVersion: sales.specVersion } : null, approval: pdata.productionApproval ?? null });
+  const path = deliveryPath(pathInput({ specVersion: spec?.version, hasLink: !!preview, readiness: ready, sales, projectData: project.data }));
 
   return (
     <>

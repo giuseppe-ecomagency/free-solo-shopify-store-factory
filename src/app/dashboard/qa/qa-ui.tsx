@@ -2,7 +2,8 @@
 import { ArrowRight, Circle, CircleCheck, CircleX, Eye, Info, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { QaReport } from "@/lib/qa/engine";
 import { DIMENSIONS, DIMENSION_HINT, DIMENSION_LABEL, REVIEW_CHECKS, type DimensionResult, type DimensionStatus, type Readiness, type VisualReview } from "@/lib/qa/dimensions";
-import type { DeliveryPath } from "@/lib/qa/path";
+import Link from "next/link";
+import { pathSummary, type DeliveryPath } from "@/lib/qa/path";
 import { fmtDate } from "@/lib/dash";
 import { Alert, Progress, ScoreRing, cx } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
@@ -194,5 +195,27 @@ export function DeliveryPathPanel({ path }: { path: DeliveryPath }) {
         })}
       </ol>
     </section>
+  );
+}
+
+/** List rows: "3/7 · next step". The link lands on the same section as the button of the project page. */
+export function PathCell({ path, projectId, status, inline }: { path: DeliveryPath; projectId: string; status?: string; inline?: boolean }) {
+  const sum = pathSummary(path, status);
+  const next = path.next;
+  return (
+    <div data-testid="path-cell" data-attention={sum.attention} className={cx("min-w-0", inline ? "flex flex-wrap items-center gap-x-2.5 gap-y-1" : "grid gap-1")}>
+      <div className={cx("flex items-center gap-2", inline ? "w-24 shrink-0" : "max-w-32")}>
+        <span className="shrink-0 text-xs font-semibold tabular-nums text-fg-2" data-testid="path-cell-count" title={`${path.done} di ${path.total} passi verso la consegna`}>{sum.count}</span>
+        <Progress value={path.done} max={path.total} tone={next ? "accent" : "success"} label={`Percorso verso la consegna: ${path.done} di ${path.total} passi`} />
+      </div>
+      {next ? (
+        <Link href={`/dashboard/projects/${projectId}${next.href}`} data-testid="path-cell-next" title={`${next.label}${next.detail ? ` — ${next.detail}` : ""}`}
+          className={cx("min-w-0 text-[12.5px] no-underline hover:underline", !inline && "xl:whitespace-nowrap", sum.attention === "operator" ? "font-semibold text-accent" : "text-muted")}>
+          {sum.label}{sum.attention === "operator" ? <>{"\u00a0"}<ArrowRight className="inline size-3.5 align-[-2px]" aria-hidden /></> : null}
+        </Link>
+      ) : (
+        <span className="badge badge-success badge-dot w-fit" data-testid="path-cell-ready">{sum.label}</span>
+      )}
+    </div>
   );
 }

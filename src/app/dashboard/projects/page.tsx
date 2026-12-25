@@ -1,22 +1,27 @@
 import Link from "next/link";
-import { ExternalLink, FolderKanban, LayoutGrid, List, Plus, RefreshCw, Search, SearchX } from "lucide-react";
+import { ExternalLink, FolderKanban, LayoutGrid, List, ListTodo, Plus, RefreshCw, Search, SearchX } from "lucide-react";
 import { TENANT, repo } from "@/lib/db";
 import { ARCHETYPES } from "@/lib/creative/archetypes";
 import { getSetting } from "@/lib/queue/engine";
 import { fmtDate, latestScreens, s } from "@/lib/dash";
+import { deliveryPaths } from "@/lib/qa/delivery";
+import { byProgress, needsOperator } from "@/lib/qa/path";
 import { regenerateSelected } from "../actions";
-import { EmptyState, PageHeader, ScoreRing, Segmented, StatusBadge, Thumb, relTime } from "@/components/ui";
+import { PathCell } from "../qa/qa-ui";
+import { EmptyState, PageHeader, ScoreRing, Segmented, StatusBadge, Thumb, cx, relTime } from "@/components/ui";
 import { BulkCount, SelectAll, SubmitButton, Toast } from "@/components/ui/client";
 
 export const metadata = { title: "Progetti e anteprime" };
 
-type SP = { queued?: string; q?: string; view?: string; status?: string; industry?: string; sort?: string };
+type SP = { queued?: string; q?: string; view?: string; status?: string; industry?: string; sort?: string; todo?: string };
 const SORTS: Record<string, [string, (a: Record<string, unknown>, b: Record<string, unknown>) => number]> = {
   recent: ["Aggiornati di recente", (a, b) => s(b.updated_at).localeCompare(s(a.updated_at))],
   created: ["Creati di recente", (a, b) => s(b.created_at).localeCompare(s(a.created_at))],
   score: ["Punteggio QA", (a, b) => Number(b.quality_score ?? -1) - Number(a.quality_score ?? -1)],
   name: ["Nome A→Z", (a, b) => s(a.name).localeCompare(s(b.name), "it")],
 };
+/** Sorts on the delivery path (computed, not a column): applied after the path of every project is known. */
+const PROGRESS_SORTS: Record<string, [string, "asc" | "desc"]> = { todo: ["Avanzamento: più indietro prima", "asc"], advanced: ["Avanzamento: più avanti prima", "desc"] };
 
 export default async function Projects({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -26,24 +31,32 @@ export default async function Projects({ searchParams }: { searchParams: Promise
     getSetting("qa_threshold", 80),
     repo().list("previews", { where: { tenant_id: TENANT(), revoked: 0 }, limit: 1000 }),
   ]);
+  // delivery path of every project: a fixed number of queries, none per row
+  const paths = await deliveryPaths(rows, { previews });
   const tokenOf = new Map(previews.map((p) => [s(p.project_id), s(p.token)]));
   const view = sp.view === "list" ? "list" : "grid";
-  const sort = SORTS[sp.sort ?? ""] ? sp.sort! : "recent";
+  const sort = SORTS[sp.sort ?? ""] || PROGRESS_SORTS[sp.sort ?? ""] ? sp.sort! : "recent";
+  const todo = sp.todo === "1";
   const q = (sp.q ?? "").toLowerCase().trim();
   const industries = [...new Set(rows.map((p) => s(p.industry)).filter(Boolean))].sort();
   const statuses = [...new Set(rows.map((p) => s(p.status)))];
-  const list = rows
+  const matching = rows
     .filter((p) => !q || `${p.name} ${p.industry} ${p.source_url}`.toLowerCase().includes(q))
     .filter((p) => !sp.status || s(p.status) === sp.status)
     .filter((p) => !sp.industry || s(p.industry) === sp.industry)
-    .sort(SORTS[sort][1]);
+    .sort(SORTS[sort]?.[1] ?? SORTS.recent[1])
+    .map((p) => ({ p, path: paths.get(s(p.id))!, status: s(p.status) }));
+  const todoCount = matching.filter(needsOperator).length;
+  const shown = todo ? matching.filter(needsOperator) : matching;
+  const list = PROGRESS_SORTS[sort] ? byProgress(shown, PROGRESS_SORTS[sort][1]) : shown;
   const qs = (patch: Partial<SP>) => {
     const u = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q: sp.q, view, status: sp.status, industry: sp.industry, sort, ...patch })) if (v && !(k === "view" && v === "grid") && !(k === "sort" && v === "recent")) u.set(k, v);
+    for (const [k, v] of Object.entries({ q: sp.q, view, status: sp.status, industry: sp.industry, sort, todo: todo ? "1" : undefined, ...patch })) if (v && !(k === "view" && v === "grid") && !(k === "sort" && v === "recent")) u.set(k, v);
     const str = u.toString();
     return `/dashboard/projects${str ? `?${str}` : ""}`;
   };
-  const filtered = !!(q || sp.status || sp.industry);
+  const filtered = !!(q || sp.status || sp.industry || todo);
+  const reset = qs({ q: undefined, status: undefined, industry: undefined, todo: undefined });
 
   return (
     <>
@@ -56,6 +69,7 @@ export default async function Projects({ searchParams }: { searchParams: Promise
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             <form className="flex flex-1 flex-wrap items-center gap-2" role="search" aria-label="Filtra progetti">
               <input type="hidden" name="view" value={view} />
+              {todo ? <input type="hidden" name="todo" value="1" /> : null}
               <div className="relative min-w-[220px] flex-1 lg:max-w-xs">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-subtle" aria-hidden />
                 <input name="q" defaultValue={sp.q} placeholder="Cerca nome, settore, sito" aria-label="Cerca nome, settore, sito" className="!pl-8" />
@@ -69,11 +83,13 @@ export default async function Projects({ searchParams }: { searchParams: Promise
                 {industries.map((x) => <option key={x} value={x}>{x}</option>)}
               </select>
               <select name="sort" defaultValue={sort} aria-label="Ordina" className="!w-auto">
-                {Object.entries(SORTS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
+                {Object.entries({ ...SORTS, ...PROGRESS_SORTS }).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
               </select>
               <button className="btn btn-secondary">Applica</button>
-              {filtered ? <Link href={qs({ q: undefined, status: undefined, industry: undefined })} className="btn btn-quiet">Azzera</Link> : null}
+              {filtered ? <Link href={reset} className="btn btn-quiet">Azzera</Link> : null}
             </form>
+            <Link href={qs({ todo: todo ? undefined : "1" })} aria-pressed={todo} data-testid="filter-todo" title="Solo i progetti il cui prossimo passo tocca a te"
+              className={cx("btn", todo ? "btn-primary" : "btn-secondary")}><ListTodo aria-hidden />Da fare adesso<span className="tabular-nums opacity-80" data-testid="filter-todo-count">{todoCount}</span></Link>
             <Segmented value={view} items={[
               { value: "grid", href: qs({ view: "grid" }), label: <><LayoutGrid aria-hidden />Griglia</> },
               { value: "list", href: qs({ view: "list" }), label: <><List aria-hidden />Elenco</> },
@@ -93,15 +109,18 @@ export default async function Projects({ searchParams }: { searchParams: Promise
             </div>
 
             {!list.length ? (
-              <EmptyState icon={<SearchX />} title="Nessun progetto corrisponde ai filtri" description="Prova a cambiare la ricerca o azzera i filtri." action={<Link href={qs({ q: undefined, status: undefined, industry: undefined })} className="btn btn-secondary">Azzera filtri</Link>} />
+              <EmptyState icon={<SearchX />} title={todo && !todoCount ? "Niente da fare adesso" : "Nessun progetto corrisponde ai filtri"} description={todo && !todoCount ? "Nessun progetto aspetta una tua azione: gli altri sono pronti o in attesa (generazione, conferma del cliente)." : "Prova a cambiare la ricerca o azzera i filtri."} action={<Link href={reset} className="btn btn-secondary">Azzera filtri</Link>} />
             ) : view === "grid" ? (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                {list.map((p) => {
+                {list.map(({ p, path }) => {
                   const sc = screens.get(s(p.id));
                   const tok = tokenOf.get(s(p.id));
                   return (
                     <article key={s(p.id)} className="group relative overflow-hidden rounded-xl border border-border bg-surface shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-card has-[:checked]:ring-2 has-[:checked]:ring-accent">
-                      <Link href={`/dashboard/projects/${p.id}`} tabIndex={-1} aria-hidden className="block"><Thumb src={sc?.desktop} name={s(p.name)} className="border-b border-border" /></Link>
+                      <div className="relative">
+                        <Link href={`/dashboard/projects/${p.id}`} tabIndex={-1} aria-hidden className="block"><Thumb src={sc?.desktop} name={s(p.name)} className="border-b border-border" /></Link>
+                        {tok ? <a href={`/p/${tok}`} target="_blank" rel="noreferrer" className="absolute bottom-2.5 right-2.5 hidden items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-[11.5px] text-white no-underline backdrop-blur group-hover:inline-flex"><ExternalLink className="size-3" aria-hidden />Apri anteprima</a> : null}
+                      </div>
                       <label className="absolute left-2.5 top-2.5 grid size-7 place-items-center rounded-md bg-surface/90 shadow-xs backdrop-blur" title="Seleziona">
                         <input type="checkbox" name="ids" value={s(p.id)} aria-label={`Seleziona ${s(p.name)}`} />
                       </label>
@@ -113,7 +132,7 @@ export default async function Projects({ searchParams }: { searchParams: Promise
                         </div>
                         <ScoreRing score={p.quality_score as number | null} threshold={threshold} size={38} />
                       </div>
-                      {tok ? <a href={`/p/${tok}`} target="_blank" rel="noreferrer" className="absolute bottom-[68px] right-2.5 hidden items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-[11.5px] text-white no-underline backdrop-blur group-hover:inline-flex"><ExternalLink className="size-3" aria-hidden />Apri anteprima</a> : null}
+                      <div className="border-t border-border px-3.5 py-2.5"><PathCell path={path} projectId={s(p.id)} status={s(p.status)} inline /></div>
                     </article>
                   );
                 })}
@@ -121,25 +140,30 @@ export default async function Projects({ searchParams }: { searchParams: Promise
             ) : (
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th className="w-8"><span className="sr-only">Selezione</span></th><th>Progetto</th><th>Settore</th><th>Fonte</th><th>Stato</th><th>Qualità</th><th>Versione</th><th>Aggiornato</th></tr></thead>
+                  <thead><tr><th className="w-8"><span className="sr-only">Selezione</span></th><th>Progetto</th><th>Percorso</th><th className="max-lg:hidden">Settore</th><th className="max-xl:hidden">Fonte</th><th className="max-lg:hidden">Stato</th><th className="max-lg:hidden">Qualità</th><th className="max-lg:hidden">Versione</th><th className="max-lg:hidden">Aggiornato</th></tr></thead>
                   <tbody>
-                    {list.map((p) => {
+                    {list.map(({ p, path }) => {
                       const sc = screens.get(s(p.id));
                       return (
                         <tr key={s(p.id)}>
                           <td><input type="checkbox" name="ids" value={s(p.id)} aria-label={`Seleziona ${s(p.name)}`} /></td>
                           <td>
                             <div className="flex items-center gap-3">
-                              <Thumb src={sc?.desktop} name={s(p.name)} ratio="aspect-[16/10]" className="w-16 shrink-0 rounded-md border border-border [&_span]:hidden" />
-                              <Link className="font-medium no-underline hover:text-accent" href={`/dashboard/projects/${p.id}`}>{s(p.name)}</Link>
+                              <Thumb src={sc?.desktop} name={s(p.name)} ratio="aspect-[16/10]" className="w-16 shrink-0 rounded-md border border-border max-lg:hidden [&_span]:hidden" />
+                              <div className="grid min-w-0 gap-1">
+                                <Link className="font-medium no-underline hover:text-accent" href={`/dashboard/projects/${p.id}`}>{s(p.name)}</Link>
+                                {/* narrow screens: the Stato column is hidden, the badge moves under the name */}
+                                <span className="lg:hidden"><StatusBadge status={s(p.status)} /></span>
+                              </div>
                             </div>
                           </td>
-                          <td>{s(p.industry)}</td>
-                          <td className="max-w-56 truncate text-muted">{s(p.source_url) || s(p.source_kind)}</td>
-                          <td><StatusBadge status={s(p.status)} /></td>
-                          <td><ScoreRing score={p.quality_score as number | null} threshold={threshold} size={32} /></td>
-                          <td className="tabular-nums">v{s(p.spec_version)}</td>
-                          <td className="whitespace-nowrap text-muted">{fmtDate(p.updated_at)}</td>
+                          <td className="min-w-36"><PathCell path={path} projectId={s(p.id)} status={s(p.status)} /></td>
+                          <td className="max-lg:hidden">{s(p.industry)}</td>
+                          <td className="max-w-56 truncate text-muted max-xl:hidden">{s(p.source_url) || s(p.source_kind)}</td>
+                          <td className="max-lg:hidden"><StatusBadge status={s(p.status)} /></td>
+                          <td className="max-lg:hidden"><ScoreRing score={p.quality_score as number | null} threshold={threshold} size={32} /></td>
+                          <td className="tabular-nums max-lg:hidden">v{s(p.spec_version)}</td>
+                          <td className="whitespace-nowrap text-muted max-lg:hidden">{fmtDate(p.updated_at)}</td>
                         </tr>
                       );
                     })}
