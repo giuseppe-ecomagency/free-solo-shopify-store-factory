@@ -169,6 +169,56 @@ test("QA with real browser screenshots", async ({ page }) => {
   }
 });
 
+test("projects list: path column (N/7 + next step link), 'Da fare adesso' filter, sort by progress, no horizontal scroll", async ({ page }) => {
+  await login(page);
+  await page.goto("/dashboard/projects?view=list");
+  const row = (key: string) => page.locator("tbody tr", { hasText: SECTORS.find((x) => x.key === key)!.name.split(" (")[0] });
+  // QA done with placeholder images ⇒ 3/7, the link goes where the project page button goes
+  for (const key of ["fashion", "food"]) {
+    await expect(row(key).getByTestId("path-cell-count")).toHaveText("3/7");
+    await expect(row(key).getByTestId("path-cell-next")).toHaveText("Vedi cosa correggere");
+    await expect(row(key).getByTestId("path-cell-next")).toHaveAttribute("href", `${new URL(created[key].projectUrl).pathname}#qa`);
+  }
+  // generated + link, QA never run ⇒ 2/7
+  for (const key of ["beauty", "jewelry", "furniture"]) {
+    await expect(row(key).getByTestId("path-cell-count")).toHaveText("2/7");
+    await expect(row(key).getByTestId("path-cell-next")).toHaveText("Esegui il QA");
+  }
+  await expect(page.getByTestId("path-cell")).toHaveCount(5);
+  // sort by progress, both directions
+  await page.getByLabel("Ordina").selectOption("advanced");
+  await page.getByRole("button", { name: "Applica" }).click();
+  await expect(page).toHaveURL(/sort=advanced/);
+  await expect(page.getByTestId("path-cell-count").first()).toHaveText("3/7");
+  await expect(page.getByTestId("path-cell-count").last()).toHaveText("2/7");
+  await page.goto("/dashboard/projects?view=list&sort=todo");
+  await expect(page.getByTestId("path-cell-count").first()).toHaveText("2/7");
+  // every project waits for the operator ⇒ the filter keeps all five and says so
+  await expect(page.getByTestId("filter-todo-count")).toHaveText("5");
+  await page.getByTestId("filter-todo").click();
+  await expect(page).toHaveURL(/todo=1/);
+  await expect(page.getByTestId("filter-todo")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-testid="path-cell"][data-attention="operator"]')).toHaveCount(5);
+  // the column stays inside the page at tablet and phone width
+  for (const width of [768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(row("fashion").getByTestId("path-cell-next")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `horizontal scroll at ${width}px`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `${SHOTS}/projects-list-${width}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // grid view (default) shows the same cell on every card
+  await page.goto("/dashboard/projects");
+  await expect(page.getByTestId("path-cell")).toHaveCount(5);
+  const card = page.locator("article", { hasText: "Atelier Nebbia" });
+  await expect(card.getByTestId("path-cell-count")).toHaveText("3/7");
+  // the link lands on the right section of the project
+  await card.getByTestId("path-cell-next").click();
+  await expect(page).toHaveURL(new RegExp(`${new URL(created.fashion.projectUrl).pathname}#qa$`));
+  await expect(page.locator("#qa")).toBeInViewport();
+  await expect(page.getByTestId("path-next")).toContainText("Vedi cosa correggere");
+});
+
 test("human visual review: recorded per version, still not ready with placeholder images", async ({ page }) => {
   await login(page);
   await page.goto(created.fashion.projectUrl);
