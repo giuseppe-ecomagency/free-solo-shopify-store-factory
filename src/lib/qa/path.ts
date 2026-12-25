@@ -84,3 +84,52 @@ export function deliveryPath(input: PathInput): DeliveryPath {
   const done = steps.filter((s) => s.done).length;
   return { steps, done, total: steps.length, percent: Math.round((done / steps.length) * 100), next: steps.find((s) => !s.done) ?? null };
 }
+
+/** What the pages already load about a project, mapped to the input of deliveryPath (one mapping for the project page and the lists). */
+export interface PathFacts {
+  /** current spec version; 0/null/undefined = never generated */
+  specVersion?: number | null;
+  hasLink: boolean;
+  readiness: Readiness;
+  /** `data` of the latest sales_assets row */
+  sales?: { status: string; specVersion?: number } | null;
+  /** `data` of the projects row (holds the production approval) */
+  projectData?: unknown;
+}
+export function pathInput(f: PathFacts): PathInput {
+  const approval = (f.projectData as { productionApproval?: { specVersion: number; store: string } } | null | undefined)?.productionApproval;
+  return {
+    specVersion: f.specVersion || null,
+    hasLink: f.hasLink,
+    readiness: f.readiness,
+    sales: f.sales ? { status: f.sales.status, specVersion: f.sales.specVersion } : null,
+    approval: approval ?? null,
+  };
+}
+
+/** Who has to move for the next step: the operator now, someone else (generation running, client confirmation), nobody. */
+export type PathAttention = "operator" | "waiting" | "done";
+const GENERATING = new Set(["created", "queued", "generating"]);
+export function pathAttention(path: DeliveryPath, projectStatus?: string): PathAttention {
+  if (!path.next) return "done";
+  if (path.next.key === "generate" && GENERATING.has(projectStatus ?? "")) return "waiting";
+  // the production approval follows the client's written confirmation: nothing to do until it arrives
+  if (path.next.key === "production") return "waiting";
+  return "operator";
+}
+
+/** Short text for list rows ("3/7 · next step"): the action of the next step, or who is being waited for. */
+export function pathSummary(path: DeliveryPath, projectStatus?: string): { count: string; label: string; attention: PathAttention } {
+  const attention = pathAttention(path, projectStatus);
+  const next = path.next;
+  const label = !next ? "Pronta" : next.key === "generate" ? (attention === "waiting" ? "Generazione in corso" : "Primo passo: genera l’anteprima") : next.key === "production" ? "Attesa conferma del cliente" : next.cta;
+  return { count: `${path.done}/${path.total}`, label, attention };
+}
+
+export type PathRow = { path: DeliveryPath; status?: string };
+/** "Da fare adesso": only the rows whose next step is an operator action. */
+export const needsOperator = (row: PathRow) => pathAttention(row.path, row.status) === "operator";
+/** Order by progress, least advanced first; `desc` puts the closest to delivery first. Stable for equal progress. */
+export function byProgress<T extends PathRow>(rows: T[], dir: "asc" | "desc" = "asc"): T[] {
+  return rows.map((r, i) => [r, i] as const).sort((a, b) => (dir === "asc" ? a[0].path.done - b[0].path.done : b[0].path.done - a[0].path.done) || a[1] - b[1]).map(([r]) => r);
+}
