@@ -5,6 +5,8 @@ Repository: https://github.com/giuseppe-ecomagency/free-solo-shopify-store-facto
 Legenda: **Implementato** (codice presente) · **Testato** (test automatici superati) · **Deployato** · **Dati reali** (provato con un'attività reale autorizzata) · **Simulato** · **Bloccato** · **Non implementato**.
 Ultimo controllo completo il 10/12 sera: 218 test unitari, 20 E2E Playwright, ESLint 0 errori, Theme Check 0 problemi, build OK, CI verde, deploy Vercel del commit `695d731`.
 
+Ramo `claude/fable-design` (non deployato, 25/12): 283 test unitari e di integrazione, 21 E2E, ESLint 0 errori, Theme Check 0 problemi, build OK. Dettaglio nella descrizione della PR.
+
 **Nessuna funzione è ancora stata provata su un'attività reale**: tutte le prove usano brand inventati (dichiarati come tali). Serve materiale autorizzato dall'utente.
 
 | Area | Implementato | Testato | Deployato | Dati reali | Note |
@@ -38,6 +40,7 @@ Ultimo controllo completo il 10/12 sera: 218 test unitari, 20 E2E Playwright, ES
 | **Worker QA** (GitHub Actions, browser) | ✅ | ✅ locale + **online**: esecuzione manuale #14 del 10/12 (1 min 26 s) ha elaborato i 2 job QA in coda (punteggio 90, 6 screenshot reali desktop/mobile) e i 2 job materiali di vendita; esecuzione pianificata successiva registrata alle 17:03 UTC | ✅ | ❌ | dal 10/12 ogni esecuzione controlla prima la coda: se è vuota si ferma in pochi secondi (risparmio minuti GitHub) |
 | Visual QA (statico + browser: screenshot, overflow, a11y, performance, link) | ✅ | ✅ E2E | parziale (su Vercel solo statico) | ❌ | |
 | Sales Asset Engine (osservazioni, messaggio, proposta, mockup, approvazione) | ✅ | ✅ unit + E2E | ✅ | ❌ | nessun invio automatico |
+| **Brand kit del Design Engine** (`freesolo.brand_kit.v1`): import da dashboard (file o JSON incollato, logo facoltativo) e `POST /api/brand-kit`; ruoli colore (fondo, inchiostro, azione, accento), font con sostituzioni dichiarate, tono di voce, impronta del contenuto; idempotente su `external_ref` | ✅ | ✅ unit (4 kit veri esportati dai benchmark del Design Engine) + E2E | ❌ (ramo `claude/fable-design`, non deployato) | ❌ | solo brand dimostrativi; il kit non contiene catalogo né logo: catalogo illustrativo neutro e senza prezzi finché non arriva quello del cliente |
 | **Client Radar**: import CSV/radar.db, CSV di consegna, **API push/handoff** `/api/radar` | ✅ | ✅ unit (validazione, dedup, priorità da punteggio, token); online: API disattivata finché manca il token (503) | ✅ | ❌ | API attiva solo con `RADAR_API_TOKEN` (≥ 32 caratteri) |
 | AI Provider Router (gratuiti → fallback → deterministico; quote; circuit breaker; anonimizzazione) | ✅ | ✅ unit con trasporto simulato (429, risposte inventate, quote, budget 0) | ✅ | ❌ | nessun fornitore reale configurato |
 | **Gemini piano gratuito** | ✅ supportato (`GEMINI_API_KEY`) | ✅ unit | — | — | **bloccato dai termini Google**: il piano gratuito non è consentito per servizi offerti nello SEE/UK/CH (operatore in Italia). Il router lo esclude se `OPERATOR_REGION=EEA` |

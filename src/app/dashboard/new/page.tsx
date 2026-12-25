@@ -46,7 +46,7 @@ export default function NewStore() {
           <label className="flex items-start gap-2.5 !font-normal"><input type="checkbox" name="kitReadSite" className="mt-0.5" /> Leggi anche le pagine pubbliche del sito indicato nel kit (catalogo e testi reali, rispettando robots.txt; mai per i brand dimostrativi)</label>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <SubmitButton className="btn btn-primary !h-10" pendingLabel="Importazione in corso…"><FileJson aria-hidden />Importa kit e genera anteprima</SubmitButton>
+          <SubmitButton className="btn btn-primary !h-10" pendingLabel="Importazione in corso…"><FileJson aria-hidden />Importa il brand kit</SubmitButton>
           <p className="text-xs text-muted">Lo stesso kit non crea un secondo progetto: se è cambiato, aggiorna quello esistente.</p>
         </div>
       </form>
