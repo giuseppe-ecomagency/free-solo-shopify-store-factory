@@ -240,6 +240,7 @@ export const SECTION_TYPES = [
   "lookbook-hotspots",
   "pull-quote",
   "editorial-chapters",
+  "contact-form",
 ] as const;
 export const SectionType = z.enum(SECTION_TYPES);
 export type SectionType = z.infer<typeof SectionType>;

@@ -345,6 +345,7 @@ export const BASE_CSS = `
 :focus-visible{outline:2px solid var(--fs-text);outline-offset:2px;box-shadow:0 0 0 4px var(--fs-bg)}
 main:focus{outline:none;box-shadow:none}
 .fs-form-note{margin:10px 0 0;font-size:.9em;flex-basis:100%}
+.fs-contact__form{display:grid;gap:16px;margin-top:24px}.fs-field{display:grid;gap:6px;font-size:.9em;font-weight:600}.fs-contact__form textarea{resize:vertical;min-height:120px}
 /* scroll reveal: only when JS marked the page (html.fs-motion); content is visible without JS */
 .fs-motion [data-motion] [data-reveal]{transition:opacity .4s ease,transform .4s cubic-bezier(.2,.7,.2,1);transition-delay:calc(min(var(--i,0),5) * 60ms)}
 .fs-motion [data-motion="fade"] [data-reveal]:not(.is-in){opacity:0}

@@ -491,9 +491,25 @@ export function SectionView({ ctx, s, product }: { ctx: Ctx; s: Section; product
         </section>
       );
     case "faq":
-      return <section className="fs-section" data-section={s.type} {...motion(st)}><div className="fs-container fs-faq" style={{ maxWidth: 860 }}><H2>{str(st.heading)}</H2>{s.blocks.map((b, i) => <details key={b.id} {...rv(i)}><summary>{str(b.settings.question)}</summary><p>{str(b.settings.answer)}</p></details>)}</div></section>;
+      return <section className="fs-section" data-section={s.type} {...motion(st)}><div className="fs-container fs-faq" style={{ maxWidth: 860 }}><H2>{str(st.heading)}</H2>{s.blocks.map((b, i) => <details key={b.id} {...rv(i)}><summary>{str(b.settings.question)}</summary><p>{str(b.settings.answer)}</p></details>)}{st.proposed ? <p className="fs-proposed">{L(ctx, "ui.example")}</p> : null}</div></section>;
     case "size-guide":
       return <SizeGuide s={s} />;
+    case "contact-form":
+      return (
+        <section className="fs-section" data-section={s.type}>
+          <div className="fs-container fs-contact" style={{ maxWidth: 720 }}>
+            <H2>{str(st.heading)}</H2>
+            <p>{str(st.text)}</p>
+            <form className="fs-contact__form" action="#" aria-describedby={`cf-note-${s.id}`}>
+              <label className="fs-field">{L(ctx, "contact.name")}<input className="fs-input" name="name" autoComplete="name" disabled /></label>
+              <label className="fs-field">{L(ctx, "contact.email")}<input className="fs-input" type="email" name="email" autoComplete="email" disabled /></label>
+              <label className="fs-field">{L(ctx, "contact.message")}<textarea className="fs-input" name="body" rows={5} disabled /></label>
+              <button className="fs-btn" type="button" disabled>{L(ctx, "contact.send")}</button>
+              <p className="fs-proposed" id={`cf-note-${s.id}`}>{L(ctx, "contact.demo")}</p>
+            </form>
+          </div>
+        </section>
+      );
     default:
       return null;
   }

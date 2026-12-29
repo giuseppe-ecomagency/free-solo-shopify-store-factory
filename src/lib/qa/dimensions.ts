@@ -379,6 +379,14 @@ export function copyQa(spec: StoreSpec, dna: BrandDNA | null | undefined, f?: Fi
     i.severity = "major";
     i.message += " — sezione marcata “esempio”, da verificare con il brand";
   }
+  // drafts the factory itself marks as "to complete with the brand" (e.g. shipping/returns answers): one
+  // clear to-do instead of one blocker per answer; "testi completi" stays false until they are filled
+  const draftLint = lint.filter((i) => i.kind === "placeholder" && i.where && proposedWhere.has(i.where));
+  if (draftLint.length) {
+    for (const d of draftLint) lint.splice(lint.indexOf(d), 1);
+    const page = draftLint[0].where!.split(" › ")[0];
+    lint.push({ kind: "placeholder", severity: "major", message: `Pagina «${page}»: ${draftLint.length} testi da completare con il brand prima della pubblicazione`, where: page });
+  }
   const legacy = pick(f, "copy");
   const issues: Issue[] = [...lint.map((i) => ({ check: `copy:${i.kind}`, severity: i.severity, message: i.message, where: i.where })), ...legacy.filter((l) => !/lorem ipsum/i.test(l.message))];
   const kinds = (k: string) => lint.filter((i) => i.kind === k).length;

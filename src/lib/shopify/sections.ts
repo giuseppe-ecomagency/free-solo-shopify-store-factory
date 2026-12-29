@@ -296,6 +296,19 @@ export const SECTIONS: SectionDef[] = [
     liquid: `<div class="fs-section"${MOTION}><div class="fs-container fs-faq" style="max-width:860px"><h2 class="fs-h2">{{ section.settings.heading | escape }}</h2>{%- for block in section.blocks -%}<details {{ block.shopify_attributes }} data-reveal style="--i: {{ forloop.index0 }}"><summary>{{ block.settings.question | escape }}</summary><p>{{ block.settings.answer | escape | newline_to_br }}</p></details>{%- endfor -%}</div></div>`,
   },
   {
+    type: "contact-form", name: "Modulo contatti", templates: ["page"], preset: true,
+    settings: [heading, { id: "text", type: "text", label: "Testo" }],
+    liquid: `<div class="fs-section"><div class="fs-container fs-contact" style="max-width:720px"><h2 class="fs-h2">{{ section.settings.heading | escape }}</h2><p>{{ section.settings.text | escape }}</p>
+{%- form 'contact', id: 'fs-contact', class: 'fs-contact__form' -%}
+{%- if form.posted_successfully? -%}<p class="fs-form-note" role="status">{{ 'contact.sent' | t }}</p>{%- endif -%}
+{%- if form.errors -%}<div class="fs-form-note" role="alert" id="fs-contact-error">{{ form.errors | default_errors }}</div>{%- endif -%}
+<label class="fs-field" for="fs-c-name">{{ 'contact.name' | t }}</label><input class="fs-input" id="fs-c-name" name="contact[name]" autocomplete="name" value="{{ form.name }}">
+<label class="fs-field" for="fs-c-email">{{ 'contact.email' | t }}</label><input class="fs-input" id="fs-c-email" type="email" name="contact[email]" required autocomplete="email" value="{{ form.email }}"{% if form.errors %} aria-invalid="true" aria-describedby="fs-contact-error"{% endif %}>
+<label class="fs-field" for="fs-c-body">{{ 'contact.message' | t }}</label><textarea class="fs-input" id="fs-c-body" name="contact[body]" rows="5" required>{{ form.body }}</textarea>
+<button class="fs-btn" type="submit">{{ 'contact.send' | t }}</button>
+{%- endform -%}</div></div>`,
+  },
+  {
     type: "size-guide", name: "Guida taglie", templates: ["page"], preset: true,
     settings: [heading, { id: "table", type: "textarea", label: "Tabella (righe separate da a capo, celle da ;)" }, { id: "note", type: "text", label: "Nota" }],
     liquid: `<div class="fs-section"><div class="fs-container" style="max-width:900px"><h1 class="fs-h2">{{ section.settings.heading | escape }}</h1><div class="fs-table-wrap"><table class="fs-table">
@@ -309,7 +322,7 @@ export const SECTIONS: SectionDef[] = [
     liquid: `<div class="fs-container"><div class="fs-footer__grid"><div><div class="fs-logo" style="text-align:left">{{ shop.name | escape }}</div><p class="fs-muted">{{ section.settings.tagline | escape }}</p></div>
 <ul>{%- for link in section.settings.menu.links -%}<li><a href="{{ link.url }}">{{ link.title | escape }}</a></li>{%- endfor -%}</ul>
 <ul><li><a href="{{ routes.search_url }}">{{ 'ui.search' | t }}</a></li><li><a href="{{ routes.cart_url }}">{{ 'ui.cart' | t }}</a></li></ul></div>
-<div class="fs-footer__legal"><p>&copy; {{ 'now' | date: '%Y' }} {{ shop.name | escape }}</p>{{ powered_by_link }}</div></div>`,
+<div class="fs-footer__legal"><p>&copy; {{ 'now' | date: '%Y' }} {{ shop.name | escape }}</p><ul class="fs-footer__policies">{%- for policy in shop.policies -%}<li><a href="{{ policy.url }}">{{ policy.title | escape }}</a></li>{%- endfor -%}</ul>{{ powered_by_link }}</div></div>`,
   },
   {
     type: "main-collection", name: "Collezione (prodotti)", templates: ["collection"],
@@ -348,6 +361,7 @@ export const SECTIONS: SectionDef[] = [
     ],
     liquid: `{%- assign current = product.selected_or_first_available_variant -%}
 {%- assign form_id = 'fs-product-form-' | append: section.id -%}
+<script type="application/ld+json">{{ product | structured_data }}</script>
 <div class="fs-section fs-has-atc"><div class="fs-container fs-product fs-product--{{ section.settings.gallery }}" data-fs-product-root data-fs-section-id="{{ section.id }}">
   <div class="fs-gallery fs-gallery--{{ section.settings.gallery }}">{%- for media in product.media -%}<figure class="fs-gallery__item">{%- if forloop.first -%}{{ media | image_url: width: 1400 | image_tag: loading: 'eager', fetchpriority: 'high', widths: '500, 900, 1400' }}{%- else -%}{{ media | image_url: width: 1400 | image_tag: loading: 'lazy', widths: '500, 900, 1400' }}{%- endif -%}</figure>{%- else -%}<div class="fs-gallery__item">${PH("product-1")}</div>{%- endfor -%}</div>
   <div class="fs-product__info">

@@ -249,6 +249,7 @@ const META_TAGS = `{%- liquid
     assign og_type = 'article'
   endif
 -%}
+{%- if request.page_type == 'index' -%}<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":{{ shop.name | json }},"url":{{ request.origin | append: routes.root_url | json }}}</script>{%- endif -%}
 <meta property="og:site_name" content="{{ shop.name | escape }}">
 <meta property="og:url" content="{{ canonical_url }}">
 <meta property="og:title" content="{{ og_title | escape }}">

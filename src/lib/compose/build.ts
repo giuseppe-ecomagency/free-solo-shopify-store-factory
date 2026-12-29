@@ -311,6 +311,17 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
     { template: "list-collections", title: L("nav.collections"), sections: [S("collection-list", { heading: L("nav.collections") }, catCollections.map((c, i) => B("collection", { collection: c.handle, title: c.title, image: c.image?.url ?? null }, i)))] },
     { template: "page", handle: "about", title: L("nav.about"), sections: [S("editorial-story", { eyebrow: decision.copy.story.eyebrow, heading: decision.copy.story.heading, text: decision.copy.story.text, image: ph(`${dna.name.value}-about`, L("nav.about"), "editorial").url }), S("usp-bar", { proposed: true }, industry.usps.map((u, i) => B("usp", { text: L(u) }, i)))] },
   ];
+  // contacts (native Shopify contact form), shipping/returns as a draft to complete with the brand, campaign landing
+  pages.push({ template: "page", handle: "contact", title: L("nav.contact"), sections: [S("contact-form", { heading: L("contact.title"), text: L("contact.text") })] });
+  pages.push({ template: "page", handle: "shipping-returns", title: L("nav.shipping"), sections: [S("faq", { heading: L("info.title"), reveal: "none", proposed: true }, [1, 2, 3, 4].map((n, i) => B("question", { question: L(`info.q${n}`), answer: L(`info.a${n}`) }, i)))] });
+  {
+    const hero = home.find((s) => s.type === "hero");
+    const featured = home.find((s) => s.type === "featured-collection");
+    const usp = home.find((s) => s.type === "usp-bar");
+    const nl = home.find((s) => s.type === "newsletter");
+    const land = [hero, featured, usp, nl].filter(Boolean).map((s) => ({ ...s!, id: `${s!.id}_landing` }));
+    if (land.length) pages.push({ template: "page", handle: "landing", title: L("nav.landing"), sections: land });
+  }
   if (industry.features.sizeGuide) {
     pages.push({ template: "page", handle: "size-guide", title: L("ui.sizeGuide"), sections: [S("size-guide", { heading: `${L("ui.sizeGuide")} — ${sizeSys.label}`, table: JSON.stringify(sizeSys.table), note: sizeNote })] });
   }
@@ -361,6 +372,8 @@ export function composeStore(dna: BrandDNA, input: SourceInput, signals: RawSign
       footer: [
         { title: L("nav.shop"), href: "/collections/all" },
         { title: L("nav.about"), href: "/pages/about" },
+        { title: L("nav.contact"), href: "/pages/contact" },
+        { title: L("nav.shipping"), href: "/pages/shipping-returns" },
         { title: L("ui.search"), href: "/search" },
       ],
     },
