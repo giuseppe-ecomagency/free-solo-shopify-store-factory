@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { Locale } from "../schema/store";
+import { BrandKitRef } from "../brandkit/import";
 
 export const SourceKind = z.enum(["website", "instagram", "facebook", "tiktok", "gbp", "name", "manual", "csv", "radar"]);
 export type SourceKind = z.infer<typeof SourceKind>;
+
+const HEX6 = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 export const ManualProduct = z.object({
   title: z.string().min(1).max(255),
@@ -30,6 +33,13 @@ export const ManualBrand = z.object({
   products: z.array(ManualProduct).max(200).optional(),
   reviews: z.array(z.object({ text: z.string().max(1000), author: z.string().max(120).optional(), rating: z.number().min(0).max(5).optional(), sourceUrl: z.string().url() })).max(20).optional(),
   notes: z.string().max(3000).optional(),
+  /**
+   * Roles of the brand colors when they are known (brand kit of the Design Engine): which one is the
+   * ground, the ink, the action color… Without roles the Creative Director picks them from the list.
+   */
+  colorRoles: z.object({ background: HEX6.optional(), surface: HEX6.optional(), text: HEX6.optional(), muted: HEX6.optional(), primary: HEX6.optional(), accent: HEX6.optional() }).optional(),
+  /** Brand families for titles and running text (names as the brand specifies them, resolved against the font library) */
+  fontRoles: z.object({ heading: z.string().max(60).optional(), body: z.string().max(60).optional() }).optional(),
 });
 export type ManualBrand = z.infer<typeof ManualBrand>;
 
@@ -71,6 +81,8 @@ export const SourceInput = z.object({
   instagram: z.object({ username: z.string().regex(/^[A-Za-z0-9._]{1,30}$/), useGraphApi: z.boolean().default(true) }).optional(),
   /** Visual Reference Engine: inspiration URLs (abstract features only, never copied) */
   referenceUrls: z.array(z.string().url()).max(5).optional(),
+  /** Provenance + guidelines of a Design Engine brand kit (freesolo.brand_kit.v1) this input was imported from */
+  brandKit: BrandKitRef.optional(),
 });
 export type SourceInput = z.infer<typeof SourceInput>;
 

@@ -240,6 +240,20 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
 
       {dna ? (
         <Card id="dna" title={`Brand DNA v${dna.version}`} description={<>Ogni dato indica la fonte: <Kind k="verified" /> osservato · <Kind k="inferred" /> dedotto da regole · <Kind k="proposed" /> proposta creativa.</>}>
+          {dna.brandKit ? (
+            <div className="mb-4 grid gap-2 rounded-lg border border-border bg-surface-2 p-3 text-[13px]" data-testid="brand-kit-panel">
+              <p className="font-semibold text-fg">Brand kit del Design Engine · <code>{dna.brandKit.slug}</code>{dna.brandKit.demo ? <span className="ml-2 rounded bg-warning-soft px-1.5 py-0.5 text-xs font-medium text-warning">brand dimostrativo</span> : null}</p>
+              <p className="text-muted">Riferimento <code>{dna.brandKit.externalRef}</code> · impronta <code>{dna.brandKit.fingerprint.slice(0, 12)}…</code>{dna.brandKit.fingerprintVerified ? " (verificata)" : ""}{sp.kit ? ` · importazione: ${sp.kit === "created" ? "nuovo progetto" : sp.kit === "updated" ? "progetto aggiornato" : "kit già importato, nessuna modifica"}` : ""}</p>
+              {dna.paletteRoles ? (
+                <p className="flex flex-wrap items-center gap-x-4 gap-y-1">{(Object.entries({ Fondo: dna.paletteRoles.value.background, Superficie: dna.paletteRoles.value.surface, Inchiostro: dna.paletteRoles.value.text, "Testo secondario": dna.paletteRoles.value.muted, Azione: dna.paletteRoles.value.primary, Accento: dna.paletteRoles.value.accent }) as [string, string | undefined][]).filter(([, v]) => v).map(([k, v]) => (
+                  <span key={k} className="inline-flex items-center gap-1.5"><span className="size-4 rounded border border-border" style={{ background: v }} />{k} <code>{v}</code></span>
+                ))}</p>
+              ) : null}
+              {dna.paletteRoles ? <p className="text-xs text-muted">{dna.brandKit.rolesFromKit?.length ? "Ruoli colore dichiarati dai token del kit; quelli che il kit non nomina sono dedotti da ordine e contrasto." : "Ruoli colore dedotti da ordine e contrasto dei colori del kit."}</p> : null}
+              {dna.brandKit.toneOfVoice ? <details><summary className="cursor-pointer font-medium text-fg-2">Tone of voice del kit (linee guida per chi scrive: non compaiono nello store)</summary><p className="mt-2 whitespace-pre-line text-muted">{dna.brandKit.toneOfVoice}</p></details> : null}
+              {dna.brandKit.licenseNote ? <p className="text-xs text-muted">{dna.brandKit.licenseNote}</p> : null}
+            </div>
+          ) : null}
           {dna.palette.length ? (
             <div className="mb-4 flex h-12 overflow-hidden rounded-lg border border-border">
               {dna.palette.map((c, i) => <div key={i} className="flex-1" style={{ background: c.value }} title={c.value} />)}
@@ -262,6 +276,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 <FactRow label="Piattaforma" f={dna.platformDetected} />
                 {dna.palette.map((c, i) => <FactRow key={`c${i}`} label={`Colore ${i + 1}`} f={c} render={(v) => String(v)} swatch />)}
                 {dna.fonts.map((f, i) => <FactRow key={`f${i}`} label={`Font ${i + 1}`} f={f} />)}
+                {dna.fontRoles ? <FactRow label="Font per ruolo" f={dna.fontRoles} render={(v) => { const r = v as { heading?: string; body?: string }; return [r.heading && `titoli: ${r.heading}`, r.body && `testo: ${r.body}`].filter(Boolean).join(" · "); }} /> : null}
                 {dna.distinctive.map((f, i) => <FactRow key={`d${i}`} label="Elemento distintivo" f={f} />)}
                 {dna.opportunities.map((f, i) => <FactRow key={`o${i}`} label="Opportunità" f={f} />)}
               </tbody>

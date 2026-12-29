@@ -6,7 +6,7 @@
 import { fxFor } from "../components/fx";
 import { USS_VERSION, StoreSpec, type BrandDNA, type Collection, type ImageAsset, type Locale, type Page, type Product, type Section } from "../schema/store";
 import type { RawSignals, SourceInput } from "../input/types";
-import { getIndustry, type IndustryProfile } from "../industry/registry";
+import { industryForBrand, type IndustryProfile } from "../industry/registry";
 import { buildLooks, FASHION_SUBSECTORS, SIZE_SYSTEMS, observedSizes } from "../fashion/engine";
 import { buildCopy, decide, type CreativeDecision } from "../creative/director";
 import { placeholderSvg } from "../creative/placeholder";
@@ -49,7 +49,7 @@ export function buildCatalog(dna: BrandDNA, input: SourceInput, signals: RawSign
     const d = role === "hero" || role === "lifestyle" || role === "editorial" ? WIDE : dims;
     return {
     id: `ph-${slugify(seed, 40)}`,
-    url: placeholderSvg({ seed, label, w: d.w, h: d.h, c1: mix(c.surface, c.primary, 0.18), c2: mix(c.background, c.accent, 0.3), ink: c.text, serif: /serif|Cormorant|Playfair|Lora|Garamond|Baskerville|Fraunces|Libre/i.test(decision.tokens.typography.heading.family) }),
+    url: placeholderSvg({ seed, label, w: d.w, h: d.h, c1: mix(c.surface, c.primary, 0.14), c2: mix(mix(c.surface, c.primary, 0.34), c.accent, 0.12), ink: c.text, serif: /serif|Cormorant|Playfair|Lora|Garamond|Baskerville|Fraunces|Libre/i.test(decision.tokens.typography.heading.family) }),
     alt: `${label} — immagine segnaposto`,
     license: "placeholder",
     role,
@@ -318,7 +318,7 @@ export function buildPages(dna: BrandDNA, industry: IndustryProfile, decision: C
 }
 
 export function composeStore(dna: BrandDNA, input: SourceInput, signals: RawSignals | undefined, opts: ComposeOptions): StoreSpec {
-  const industry = getIndustry(dna.industry.value);
+  const industry = industryForBrand(dna);
   const locale = dna.language.value;
   const decision = decide(dna, locale, opts.archetype);
   const { products, collections, documented, ph } = buildCatalog(dna, input, signals, industry, decision, locale, opts.maxProducts);
