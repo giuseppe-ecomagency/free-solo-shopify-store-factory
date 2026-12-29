@@ -259,12 +259,23 @@ test("large image upload is resized in the browser and used in the preview", asy
   expect(Math.max(meta.width!, meta.height!)).toBeLessThanOrEqual(1600);
 });
 
+test("presentation page for the prospect", async ({ page }) => {
+  const pres = created.jewelry.previewPath.replace("/p/", "/presenta/");
+  await page.goto(pres);
+  await expect(page.getByTestId("concept-note")).toContainText("non ufficiale");
+  await expect(page.locator("h1")).toContainText("Oro di Mare");
+  await expect(page.locator('iframe[title^="Anteprima desktop"]')).toHaveAttribute("src", created.jewelry.previewPath);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await page.screenshot({ path: `${SHOTS}/presentation-desktop.png`, fullPage: true });
+});
+
 test("revoked link stops working", async ({ page, request }) => {
   await login(page);
   await page.goto(created.jewelry.projectUrl);
   await page.getByRole("button", { name: "Revoca link" }).click();
   await expect(page.getByRole("button", { name: "Crea link" })).toBeVisible();
   expect((await request.get(created.jewelry.previewPath)).status()).toBe(404);
+  expect((await request.get(created.jewelry.previewPath.replace("/p/", "/presenta/"))).status()).toBe(404);
 });
 
 test("Design Engine brand kit: import from the dashboard, brand identity in the preview, idempotent re-import", async ({ page }) => {

@@ -139,7 +139,14 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 <form action={previewAction}><input type="hidden" name="projectId" value={id} /><input type="hidden" name="token" value={s(preview.token)} /><input type="hidden" name="op" value="revoke" /><SubmitButton className="btn btn-danger btn-sm" pendingLabel="Revoco…">Revoca link</SubmitButton></form>
               </div>
             </div>
-            <p className="muted">Privato e non indicizzabile (noindex). Chi ha il link può vederlo: revocalo quando non serve più.</p>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center" data-testid="presentation-link">
+              <code className="min-w-0 flex-1 truncate !px-3 !py-2 text-[13px]">{previewPath.replace("/p/", "/presenta/")}</code>
+              <div className="flex flex-wrap gap-2">
+                <CopyButton text={previewPath.replace("/p/", "/presenta/")} label="Copia presentazione" />
+                <a className="btn btn-secondary btn-sm" href={previewPath.replace("/p/", "/presenta/")} target="_blank" rel="noopener">Apri presentazione</a>
+              </div>
+            </div>
+            <p className="muted">Il primo è il sito demo, il secondo la pagina di presentazione da mandare al cliente (demo su computer e telefono, cosa è stato costruito, i tuoi contatti da Impostazioni → mittente). Privati e non indicizzabili (noindex). Chi ha il link può vederlo: revocalo quando non serve più.</p>
           </>
         ) : (
           <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-2 p-3">
