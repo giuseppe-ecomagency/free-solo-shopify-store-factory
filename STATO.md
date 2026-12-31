@@ -52,6 +52,17 @@ Ramo `claude/fable-design` (non deployato, 25/12): 283 test unitari e di integra
 | CI (GitHub Actions) | ✅ | ✅ verde su GitHub | — | — | |
 | Invio messaggi | non previsto | — | — | — | resta al Client Radar/Outreach |
 
+## Aggiornamento 31 dicembre 2026 — pagine mancanti e timer gratuito
+
+| Funzione | Stato | Prova |
+|---|---|---|
+| Pagina Contatti (modulo nativo Shopify `form 'contact'`, disattivato nella demo) | Implementato, Testato, Deployato | unit `info-pages`, theme-check 0, screenshot |
+| Pagina Spedizioni, resi e pagamenti (bozza «Da completare con il brand», nessun dato inventato) | Implementato, Testato, Deployato | QA Copy la segnala come 1 cosa da fare |
+| Landing campagna (`/pages/landing`) | Implementato, Testato, Deployato | unit, screenshot |
+| Link footer + policy native Shopify (`shop.policies`) | Implementato, Testato | theme-check 0 |
+| Dati strutturati Google (Product + Organization JSON-LD) | Implementato, Testato | unit; da verificare su store reale |
+| Timer gratuito: Cloudflare Worker `free-solo-store-factory-cron` ogni 10 min → `/api/worker/tick` (max 1 giro / 5 min, nessun segreto) | Implementato, Deployato | tick online 200, secondo tick 429; QA con browser resta su GitHub Actions |
+
 ## Aggiornamento 24 dicembre 2026 — Neon, link d'installazione, prova completa
 
 | Voce | Stato |
