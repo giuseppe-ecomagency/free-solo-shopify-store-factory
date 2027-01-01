@@ -1,4 +1,6 @@
 import { Layers, LockKeyhole, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
+import { RESET_URL } from "@/lib/security/unico";
+import { PasswordField } from "./password-field";
 import { THEME_SCRIPT } from "@/components/ui/theme-script";
 
 export const metadata = { title: "Accedi" };
@@ -35,13 +37,17 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             <p className="text-[13.5px] text-muted">Accedi all’area operatore di Free Solo · Store Factory.</p>
           </div>
           <input type="hidden" name="next" value={next ?? "/dashboard"} />
-          <label className="field">Password<input name="password" type="password" required autoFocus autoComplete="current-password" className="!h-10" /></label>
+          <label className="field">Email<input name="email" type="email" required autoFocus autoComplete="username" className="!h-10" /></label>
+          <PasswordField />
           {error === "locked" ? (
             <p role="alert" className="flex gap-2 rounded-lg bg-danger-soft px-3 py-2.5 text-[13px] text-danger"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />Troppi tentativi: accesso bloccato per 15 minuti.</p>
+          ) : error === "down" ? (
+            <p role="alert" className="flex gap-2 rounded-lg bg-danger-soft px-3 py-2.5 text-[13px] text-danger"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />Il servizio di accesso non risponde: riprova tra poco.</p>
           ) : error ? (
-            <p role="alert" className="flex gap-2 rounded-lg bg-danger-soft px-3 py-2.5 text-[13px] text-danger"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />Password errata.</p>
+            <p role="alert" className="flex gap-2 rounded-lg bg-danger-soft px-3 py-2.5 text-[13px] text-danger"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />Email o password non corretti.</p>
           ) : null}
           <button className="btn btn-primary !h-10 w-full">Accedi</button>
+          <a href={RESET_URL} className="text-center text-[13px] text-accent underline-offset-4 hover:underline">Password dimenticata?</a>
           <p className="text-center text-xs text-subtle">Sessione firmata · area non indicizzata</p>
         </form>
       </main>

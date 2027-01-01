@@ -33,7 +33,8 @@ async function scrollAll(page: Page) {
 
 async function login(page: Page) {
   await page.goto("/login");
-  await page.getByLabel("Password").fill(PW);
+  await page.locator("input[name=email]").fill("operatore@example.com");
+  await page.locator("input[name=password]").fill(PW);
   await page.getByRole("button", { name: "Accedi" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 }
@@ -47,9 +48,10 @@ test("auth: dashboard and APIs are protected", async ({ page, request }) => {
   await expect(page).toHaveURL(/\/login/);
   expect((await request.get("/api/worker")).status()).toBe(401);
   expect((await request.get("/api/handoff")).status()).toBe(401);
-  await page.getByLabel("Password").fill("sbagliata");
+  await page.locator("input[name=email]").fill("operatore@example.com");
+  await page.locator("input[name=password]").fill("sbagliata");
   await page.getByRole("button", { name: "Accedi" }).click();
-  await expect(page.getByText("Password errata")).toBeVisible();
+  await expect(page.getByText("Email o password non corretti")).toBeVisible();
   await login(page);
   const w = await request.get("/api/worker", { headers: { authorization: "Bearer e2e-cron-secret" } });
   expect(w.status()).toBe(200);

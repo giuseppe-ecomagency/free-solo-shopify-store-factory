@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { COOKIE, SESSION_TTL_HOURS, signSession, timingSafeEqualStr } from "@/lib/auth";
 import { audit } from "@/lib/db";
+import { verifyOwnerPassword } from "@/lib/security/unico";
 import { clearFailures, loginBlocked, recordFailure } from "@/lib/security/login-throttle";
 
 /** Relative redirect: keeps the host the browser used (cookies stay valid behind proxies). */
@@ -15,7 +16,11 @@ export async function POST(req: Request) {
   const form = await req.formData();
   const pw = String(form.get("password") ?? "");
   const next = String(form.get("next") ?? "/dashboard");
-  if (!process.env.ADMIN_PASSWORD || !timingSafeEqualStr(pw, process.env.ADMIN_PASSWORD)) {
+  // Single Free Solo password first; ADMIN_PASSWORD stays as an emergency key if that service is unreachable.
+  const sso = await verifyOwnerPassword(String(form.get("email") ?? ""), pw);
+  const emergency = !!process.env.ADMIN_PASSWORD && timingSafeEqualStr(pw, process.env.ADMIN_PASSWORD);
+  if (sso !== "ok" && !emergency) {
+    if (sso === "down") return seeOther(`/login?error=down&next=${encodeURIComponent(next)}`);
     await recordFailure(ip);
     await audit("auth.fail", null, "", "anonymous");
     return seeOther(`/login?error=1&next=${encodeURIComponent(next)}`);

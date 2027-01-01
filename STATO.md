@@ -91,3 +91,6 @@ Ramo `claude/fable-design` (non deployato, 25/12): 283 test unitari e di integra
 | Più anteprime in coda con priorità e QA | ✅ anche online con il worker GitHub |
 | Anteprime differenti e coerenti | ✅ controllo automatico in ogni QA |
 | Costi, limiti e configurazione documentati | ✅ COSTS.md, .env.example |
+
+## Password unica Free Solo (01/01/2027)
+Il titolare entra con email e password di Auto Broker (Supabase Auth, registrazioni chiuse), verificate dal server. Pulsante «Mostra password» e link «Password dimenticata?» nel modulo di accesso. Il codice contiene solo la chiave pubblicabile e l'impronta dell'email; nessuna password viene salvata o registrata.
