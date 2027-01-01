@@ -332,3 +332,19 @@ test("Design Engine brand kit: import from the dashboard, brand identity in the 
   const res = await page.request.post("/api/brand-kit", { data: { schema: "altro.v1", data: {} } });
   expect(res.status()).toBe(422);
 });
+
+test("new store form: readable errors, Instagram link alone is enough", async ({ page }) => {
+  await login(page);
+  await page.goto("/dashboard/new");
+  await page.getByRole("button", { name: "Genera anteprima" }).click();
+  await expect(page.getByTestId("form-error")).toContainText("Inserisci almeno il sito web del brand");
+  await page.goto("/dashboard/new");
+  await page.locator('input[name="url"]').fill("non un sito");
+  await page.getByRole("button", { name: "Genera anteprima" }).click();
+  await expect(page.getByTestId("form-error")).toContainText("non sembra un indirizzo web valido");
+  await page.goto("/dashboard/new");
+  await page.locator('input[name="socials"]').fill("instagram.com/prova_solo_ig");
+  await page.getByRole("button", { name: "Genera anteprima" }).click();
+  await page.waitForURL(/projects\/[0-9a-f-]{36}/);
+  await expect(page.locator("h1")).toContainText("prova_solo_ig");
+});

@@ -26,9 +26,15 @@ function Step({ n, icon, title, description, children }: { n: number; icon: Reac
   );
 }
 
-export default function NewStore() {
+export default async function NewStore({ searchParams }: { searchParams: Promise<{ errore?: string }> }) {
+  const { errore } = await searchParams;
   return (
     <>
+      {errore ? (
+        <div role="alert" data-testid="form-error" className="card mb-6 border-danger/40 bg-danger/10 text-[14px]">
+          <strong>Non ho potuto generare lo store.</strong> {errore.slice(0, 300)}
+        </div>
+      ) : null}
       <PageHeader title="Genera store" description="Dai dati pubblici del brand a un’anteprima e-commerce Shopify-native in pochi secondi. Prezzi, recensioni e disponibilità compaiono solo se forniti o documentati nella fonte." />
       <form action={importKit} className="card mb-6 grid gap-4" aria-labelledby="kit-title" data-testid="brand-kit-form">
         <div className="flex items-start gap-3">
@@ -54,13 +60,13 @@ export default function NewStore() {
         <div className="grid gap-5">
           <Step n={1} icon={<Globe />} title="Fonte del brand" description="Lettura solo delle pagine pubbliche, rispettando robots.txt. Instagram, Facebook, TikTok e Google Business Profile non vengono letti in automatico: carica screenshot o incolla i dati.">
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="field md:col-span-2">Sito web del brand<input name="url" type="url" placeholder="https://www.esempio.it" /></label>
+              <label className="field md:col-span-2">Sito web del brand<input name="url" type="text" inputMode="url" autoComplete="url" placeholder="www.nomebrand.it" /></label>
               <label className="field">Nome del brand<input name="name" maxLength={120} placeholder="Come appare sull’insegna" /></label>
               <label className="field">Settore (facoltativo, altrimenti rilevato)
                 <select name="industry" defaultValue=""><option value="">Rilevamento automatico</option>{INDUSTRIES.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}</select>
               </label>
               <label className="field">Città<input name="city" maxLength={80} /></label>
-              <label className="field">Profili social (URL https, separati da virgola)<input name="socials" placeholder="https://instagram.com/…" /></label>
+              <label className="field">Profili social (link separati da virgola)<input name="socials" placeholder="instagram.com/nomebrand, facebook.com/nomebrand" /></label>
             </div>
           </Step>
 

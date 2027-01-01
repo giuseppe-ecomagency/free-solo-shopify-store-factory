@@ -1,7 +1,7 @@
 "use server";
 import { FxDepth, FxLight } from "@/lib/components/fx";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { TENANT, audit, repo } from "@/lib/db";
 import { requireOperator } from "@/lib/dash";
@@ -36,9 +36,43 @@ async function appBase() {
 
 /* ------------------------------------------------------------ generator */
 
+/** Form errors go back to the form as a readable message (production hides thrown messages behind a code). */
 export async function createAndGenerate(form: FormData) {
+  try {
+    await createAndGenerateInner(form);
+  } catch (e) {
+    unstable_rethrow(e);
+    const msg = e instanceof Error ? e.message : String(e);
+    redirect(`/dashboard/new?errore=${encodeURIComponent(msg.slice(0, 300))}`);
+  }
+}
+
+const SOCIAL_HOST = /(^|\.)(instagram|facebook|fb|tiktok|linkedin|youtube|pinterest|x|twitter|threads)\.(com|net)$/i;
+/** "nomebrand.it" or "www.nomebrand.it/pagina" -> https URL; null when it is not a web address. */
+function normalizeUrl(raw: string): string | null {
+  const v = raw.trim();
+  if (!v) return null;
+  try {
+    const u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`);
+    if (!/^https?:$/.test(u.protocol) || !/\.[a-z]{2,}$/i.test(u.hostname)) return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function createAndGenerateInner(form: FormData) {
   await requireOperator();
-  const url = str(form, "url");
+  const rawUrl = str(form, "url");
+  const socialLinks = list(str(form, "socials")).map(normalizeUrl).filter((u): u is string => !!u);
+  let url = rawUrl ? normalizeUrl(rawUrl) : null;
+  if (rawUrl && !url) throw new Error(`Il sito «${rawUrl.slice(0, 80)}» non sembra un indirizzo web valido (esempio: https://www.nomebrand.it)`);
+  // a website pasted among the social links is used as the site to read
+  if (!url) url = socialLinks.find((u) => !SOCIAL_HOST.test(new URL(u).hostname)) ?? null;
+  if (url && SOCIAL_HOST.test(new URL(url).hostname)) {
+    socialLinks.push(url);
+    url = null;
+  }
   const products = str(form, "products")
     .split(/\r?\n/)
     .map((l) => l.split("|").map((x) => x.trim()))
@@ -77,7 +111,7 @@ export async function createAndGenerate(form: FormData) {
     images.push({ id: crypto.randomUUID(), name: f.name.slice(0, 200), kind: socialKind, rightsDeclared: socialRights, dataUrl: `data:${f.type};base64,${Buffer.from(await f.arrayBuffer()).toString("base64")}` });
   }
   // username from its own field, otherwise from an instagram.com link pasted among the social profiles
-  const igFromSocials = list(str(form, "socials")).find((u) => /^https?:\/\/(www\.)?instagram\.com\/[A-Za-z0-9._]+/i.test(u)) ?? "";
+  const igFromSocials = socialLinks.find((u) => /^https?:\/\/(www\.)?instagram\.com\/[A-Za-z0-9._]+/i.test(u)) ?? "";
   const igUser = (str(form, "instagramUsername") || igFromSocials).replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/[/?#].*$/, "");
   if (igUser && !/^[A-Za-z0-9._]{1,30}$/.test(igUser)) throw new Error("Username Instagram non valido");
   const referenceUrls = str(form, "referenceUrls").split(/[\s,]+/).filter((u) => /^https:\/\/[^\s]+$/.test(u)).slice(0, 5);
@@ -100,10 +134,15 @@ export async function createAndGenerate(form: FormData) {
       city: str(form, "city") || undefined,
       colors: colors.length ? colors : undefined,
       products: products.length ? products : undefined,
-      socials: list(str(form, "socials")).filter((u) => /^https:\/\//.test(u)),
+      socials: [...new Set(socialLinks.map((u) => u.replace(/^http:/, "https:")))],
     },
   };
-  if (!input.url && !input.manual?.name) throw new Error("Indicare almeno un URL o il nome del brand");
+  // only an Instagram profile given: its username is the working name until the site or the API gives the real one
+  if (!input.url && !input.manual?.name && igUser) {
+    input.name = igUser;
+    input.manual!.name = igUser;
+  }
+  if (!input.url && !input.manual?.name) throw new Error("Inserisci almeno il sito web del brand, il nome del brand o il link della pagina Instagram");
   const mode = (str(form, "mode") || "express") as Mode;
   const pid = await createProject(input, { mode });
   await generate(pid, mode, { archetype: str(form, "archetype") || undefined });
